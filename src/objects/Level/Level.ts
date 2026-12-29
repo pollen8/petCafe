@@ -4,6 +4,8 @@ import type { Map } from "../../levels/types";
 import { Vector2 } from "../../Vector2";
 import { Exit } from "../Exit/Exit";
 import { Hero } from "../Hero/Hero";
+import { NPC } from "../NPC/NPC";
+import { Pickup } from "../Pickup/Pickup";
 import { Rod } from "../Rod/Rod";
 import { LevelLayer } from "./LevelLayer";
 
@@ -67,6 +69,27 @@ export class Level extends GameObject {
           new Rod(
             gridCells(Math.floor(item.x / 16)),
             gridCells(Math.floor(item.y / 16))
+          )
+        );
+      }
+      if (item.type === "Pickup") {
+        this.addChild(
+          new Pickup(
+            Math.floor(item.x),
+            Math.floor(item.y),
+            item.resource ?? "rod",
+            item.name,
+            item.width || 16,
+            item.height || 16
+          )
+        );
+      }
+      if (item.type === "NPC") {
+        this.addChild(
+          new NPC(
+            gridCells(Math.floor(item.x / 16)),
+            gridCells(Math.floor(item.y / 16)),
+            item.variant
           )
         );
       }
