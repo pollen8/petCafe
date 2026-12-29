@@ -6,6 +6,14 @@ export const map: Map = {
   "width": 3,
   "height": 2,
   "layers": {
+    "backgroundDecoration": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "foreground": [
       0,
       3,

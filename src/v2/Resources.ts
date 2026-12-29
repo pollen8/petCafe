@@ -14,12 +14,25 @@ class Resources {
       cave: "/sprites/cave.png",
       caveGround: "/sprites/cave-ground.png",
       knight: "/sprites/knight-sheet-1.png",
-      plains: "tiles/plains.png",
-      house: "sprites/house.png",
+      bunny: "/sprites/bunny.png",
+      bobin: "/sprites/bobin.png",
+      plains: "/tiles/plains.png",
+      house: "/sprites/house.png",
       // tile imports
       grass: "/tiles/grass.png",
       dirt_path: "/tiles/dirt_path.png",
       sand_water: "/tiles/sand_water.png",
+      outdoors: "/tiles/outdoors.png",
+      water: "/tiles/water.png",
+      collision: "/sprites/collision-block.png",
+      // pickups
+      box: "/Box.png",
+      octopus: "/Octopus.png",
+      portal: "/Portal.png",
+      shop: "/Shop.png",
+      storage: "/Storage.png",
+      frame: "/frame.png",
+      stone: "/stone.png",
     };
 
     Object.keys(this.toLoad).forEach((key) => {
