@@ -2,9 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin, ViteDevServer } from "vite";
-import type { Map } from "./src/v2/levels/types";
+import type { Map } from "./src/levels/types";
 
-const LEVELS_DIR = path.resolve(process.cwd(), "src/v2/levels");
+const LEVELS_DIR = path.resolve(process.cwd(), "src/levels");
 const SKIP_FILES = new Set(["types.ts", "catalog.ts", "converter.ts"]);
 
 type MapFileEntry = {
@@ -102,7 +102,7 @@ async function loadMapEntry(
   server: ViteDevServer,
   file: string
 ): Promise<MapFileEntry> {
-  const url = "/src/v2/levels/" + file;
+  const url = "/src/levels/" + file;
   const mod = (await server.ssrLoadModule(url)) as { map: Map };
   const map = mod.map;
   return {

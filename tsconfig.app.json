@@ -24,5 +24,5 @@
     "noUncheckedSideEffectImports": true
   },
   "include": ["src"],
-  "exclude": ["src/v2/levels/test/*.tsx"]
+  "exclude": ["src/levels/test", "src/levels/converter.ts"]
 }
