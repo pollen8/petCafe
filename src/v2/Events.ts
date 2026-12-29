@@ -20,12 +20,19 @@ type CallBackItem = {
 };
 class Events {
   private callbacks: CallBackItem[] = [];
+  private activeIds = new Set<number>();
   private nextId = 0;
 
   emit(eventName: EventName, values?: unknown) {
     this.callbacks
       .filter((c) => c.eventName === eventName)
-      .forEach((c) => c.callback(values));
+      .forEach((c) => {
+        // Skip callbacks unsubscribed by an earlier callback in this same emit
+        // (e.g. objects destroyed during a level change).
+        if (this.activeIds.has(c.id)) {
+          c.callback(values);
+        }
+      });
   }
   on(eventName: EventName, caller: GameObject, callback: CallBackFunction) {
     this.nextId += 1;
@@ -35,14 +42,18 @@ class Events {
       caller,
       callback,
     });
+    this.activeIds.add(this.nextId);
     return this.nextId;
   }
 
   off(id: number) {
     this.callbacks = this.callbacks.filter((cb) => cb.id !== id);
+    this.activeIds.delete(id);
   }
 
   unsubscribe(caller: GameObject) {
+    const removed = this.callbacks.filter((cb) => cb.caller === caller);
+    removed.forEach((cb) => this.activeIds.delete(cb.id));
     this.callbacks = this.callbacks.filter((cb) => cb.caller !== caller);
   }
 }

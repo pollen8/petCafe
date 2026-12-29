@@ -24,8 +24,8 @@ export class Hero extends GameObject {
   private heroFacing: "up" | "down" | "right" | "left" = "down";
   private destinationPosition: Vector2;
   private body: Sprite;
-  private lastX: number = 0;
-  private lastY: number = 0;
+  private lastX: number = Number.NaN;
+  private lastY: number = Number.NaN;
   private itemPickupTime = 0;
   private itemPickupShell: GameObject | null = null;
 
@@ -77,7 +77,7 @@ export class Hero extends GameObject {
       return;
     }
     const distance = moveTowards(this, this.destinationPosition, 1);
-    const hasArrived = distance <= 1;
+    const hasArrived = distance === 0;
     if (hasArrived) {
       this.tryMove(root);
     }
@@ -95,42 +95,30 @@ export class Hero extends GameObject {
 
   tryMove(root: Main) {
     const { input } = root;
-    if (!input.direction) {
-      if (this.heroFacing === "down") {
-        this.body.animations?.play("standDown");
-      }
-      if (this.heroFacing === "up") {
-        this.body.animations?.play("standUp");
-      }
-      if (this.heroFacing === "right") {
-        this.body.animations?.play("standRight");
-      }
-      if (this.heroFacing === "left") {
-        this.body.animations?.play("standLeft");
-      }
+    const direction = input.direction;
+
+    if (!direction) {
+      this.playStandAnimation();
+      return;
     }
+
     const gridSize = 16;
     let nextX = this.destinationPosition.x;
     let nextY = this.destinationPosition.y;
-    if (input.direction === "down") {
+    if (direction === "down") {
       nextY += gridSize;
-      this.body.animations?.play("walkDown");
     }
-    if (input.direction === "up") {
+    if (direction === "up") {
       nextY -= gridSize;
-      this.body.animations?.play("walkUp");
     }
-
-    if (input.direction === "right") {
-      this.body.animations?.play("walkRight");
+    if (direction === "right") {
       nextX += gridSize;
     }
-    if (input.direction === "left") {
-      this.body.animations?.play("walkLeft");
+    if (direction === "left") {
       nextX -= gridSize;
     }
 
-    this.heroFacing = input.direction ?? this.heroFacing;
+    this.heroFacing = direction;
 
     const spaceIsFree =
       root.level?.walls && isSpaceFee(root.level?.walls, nextX, nextY);
@@ -138,14 +126,40 @@ export class Hero extends GameObject {
       (c) => c.isSolid && c.position.x === nextX && c.position.y === nextY
     );
 
-    if (this.atLevelBound(nextX, nextY, root)) {
+    if (
+      this.atLevelBound(nextX, nextY, root) ||
+      !spaceIsFree ||
+      solidBodyAtSpace
+    ) {
+      // Blocked: stand still facing the attempted direction instead of
+      // playing the walk animation into the wall/edge.
+      this.playStandAnimation();
       return;
     }
-    // @todo check collisions
-    if (spaceIsFree && !solidBodyAtSpace) {
-      this.destinationPosition.x = nextX;
-      this.destinationPosition.y = nextY;
-    }
+
+    this.destinationPosition.x = nextX;
+    this.destinationPosition.y = nextY;
+    this.playWalkAnimation(direction);
+  }
+
+  private playStandAnimation() {
+    const animations = {
+      down: "standDown",
+      up: "standUp",
+      right: "standRight",
+      left: "standLeft",
+    } as const;
+    this.body.animations?.play(animations[this.heroFacing]);
+  }
+
+  private playWalkAnimation(direction: "up" | "down" | "left" | "right") {
+    const animations = {
+      down: "walkDown",
+      up: "walkUp",
+      right: "walkRight",
+      left: "walkLeft",
+    } as const;
+    this.body.animations?.play(animations[direction]);
   }
 
   // Deterime if the hero will walk outside of the map.
@@ -153,11 +167,15 @@ export class Hero extends GameObject {
   atLevelBound(nextX: number, nextY: number, root: Main) {
     const levelWidth = gridCells(root.level?.size.x ?? 0);
     const levelHeight = gridCells(root.level?.size.y ?? 0);
-    return nextX < 0 || nextY < 0 || nextX > levelWidth || nextY > levelHeight;
+    return (
+      nextX < 0 || nextY < 0 || nextX >= levelWidth || nextY >= levelHeight
+    );
   }
 
   onPickUpItem(data: { image: ResourceState; position: Vector2 }) {
-    this.destinationPosition = data.position.duplicate();
+    // Stop where the hero picked the item up; the pickup animation plays for
+    // 2.5s before movement resumes.
+    this.destinationPosition = this.position.duplicate();
     this.itemPickupTime = 2500;
 
     this.itemPickupShell = new GameObject({});
@@ -175,6 +193,7 @@ export class Hero extends GameObject {
     this.body.animations?.play("pickUpDown");
     if (this.itemPickupTime <= 0 && this.itemPickupShell) {
       this.itemPickupShell.destroy();
+      this.itemPickupShell = null;
     }
   }
 }

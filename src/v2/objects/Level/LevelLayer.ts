@@ -90,19 +90,21 @@ export class LevelLayer extends GameObject {
     const drawPosY = y + this.position.y + this.drawOffset.y;
     this.drawImage(ctx, drawPosX, drawPosY);
 
-    const toDraw = this.getDrawOrder().filter(
-      this.isInCameraViewPort.bind(this)
+    const visible = this.children.filter((child) =>
+      this.isInCameraViewPort(child)
     );
-    toDraw.forEach((child) => child.draw(ctx, drawPosX, drawPosY));
+    this.getDrawOrder(visible).forEach((child) =>
+      child.draw(ctx, drawPosX, drawPosY)
+    );
   }
 
   isInCameraViewPort(tile: GameObject) {
     const { left, right, bottom, top } = this.viewPort;
     return (
-      tile.position.x + 16 >= left &&
-      tile.position.x - 16 <= right &&
-      tile.position.y + 16 >= top &&
-      tile.position.y - 16 <= bottom
+      tile.position.x + 16 > left &&
+      tile.position.x < right &&
+      tile.position.y + 16 > top &&
+      tile.position.y < bottom
     );
   }
 }

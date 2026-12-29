@@ -2,39 +2,58 @@ type InputDirection = "up" | "down" | "left" | "right";
 
 export class Input {
   private heldKeys: InputDirection[] = [];
+
   constructor() {
-    // document.addEventListener("keydown", this.keyDown.bind(this));
-    document.addEventListener("keydown", (e) => {
-      if (e.code === "ArrowUp" || e.code === "keyW") {
-        this.onArrowPressed("up");
-      }
-      if (e.code === "ArrowDown" || e.code === "keyS") {
-        this.onArrowPressed("down");
-      }
-      if (e.code === "ArrowLeft" || e.code === "keyA") {
-        this.onArrowPressed("left");
-      }
-      if (e.code === "ArrowRight" || e.code === "keyD") {
-        this.onArrowPressed("right");
-      }
-    });
-    document.addEventListener("keyup", (e) => {
-      {
-        if (e.code === "ArrowUp" || e.code === "keyW") {
-          this.onArrowReleased("up");
-        }
-        if (e.code === "ArrowDown" || e.code === "keyS") {
-          this.onArrowReleased("down");
-        }
-        if (e.code === "ArrowLeft" || e.code === "keyA") {
-          this.onArrowReleased("left");
-        }
-        if (e.code === "ArrowRight" || e.code === "keyD") {
-          this.onArrowReleased("right");
-        }
-      }
-    });
+    document.addEventListener("keydown", this.handleKeyDown);
+    document.addEventListener("keyup", this.handleKeyUp);
+    window.addEventListener("blur", this.handleBlur);
+    document.addEventListener("visibilitychange", this.handleVisibilityChange);
   }
+
+  private getDirection(code: string): InputDirection | undefined {
+    switch (code) {
+      case "ArrowUp":
+      case "KeyW":
+        return "up";
+      case "ArrowDown":
+      case "KeyS":
+        return "down";
+      case "ArrowLeft":
+      case "KeyA":
+        return "left";
+      case "ArrowRight":
+      case "KeyD":
+        return "right";
+      default:
+        return undefined;
+    }
+  }
+
+  private handleKeyDown = (e: KeyboardEvent) => {
+    const direction = this.getDirection(e.code);
+    if (!direction) return;
+    e.preventDefault();
+    this.onArrowPressed(direction);
+  };
+
+  private handleKeyUp = (e: KeyboardEvent) => {
+    const direction = this.getDirection(e.code);
+    if (!direction) return;
+    e.preventDefault();
+    this.onArrowReleased(direction);
+  };
+
+  // Clear held keys when focus leaves the page so the hero doesn't keep
+  // walking after a missed keyup event.
+  private handleBlur = () => {
+    this.heldKeys = [];
+  };
+
+  private handleVisibilityChange = () => {
+    if (document.hidden) {
+      this.heldKeys = [];
+    }
+  };
 
   public get direction() {
     return this.heldKeys[0];
