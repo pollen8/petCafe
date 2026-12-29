@@ -32,6 +32,7 @@ export class Main extends GameObject {
     }
     this.level = levelInstance;
     this.addChild(this.level);
+    this.camera.setLevel(this.level);
   }
 
   // Draw everything offst by the curent camera position

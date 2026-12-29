@@ -25,6 +25,9 @@ const Game = () => {
     const canvas = ref.current;
     if (!canvas) return;
 
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
     const resize = () => {
       const scale = Math.min(
         window.innerWidth / baseWidth,
@@ -41,9 +44,6 @@ const Game = () => {
 
     resize();
     window.addEventListener("resize", resize);
-
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
 
     const draw = () => {
       ctx.setTransform(1, 0, 0, 1, 0, 0); // Reset transform

@@ -19,7 +19,14 @@ export class GameLoop {
     if (!this.isRunning) {
       return;
     }
-    const deltaTime = timeStamp - this.lastFrameTime;
+    // Initialize on the first frame so the time before the loop started is not
+    // treated as one huge delta (which would run many updates at once).
+    if (this.lastFrameTime === 0) {
+      this.lastFrameTime = timeStamp;
+    }
+    // Clamp the delta so a paused tab / slow frame cannot trigger a burst of
+    // catch-up updates.
+    const deltaTime = Math.min(timeStamp - this.lastFrameTime, 100);
     this.lastFrameTime = timeStamp;
 
     this.accumulatedTime += deltaTime;
@@ -42,8 +49,11 @@ export class GameLoop {
 
   stop() {
     this.isRunning = false;
-    if (this.rafId) {
+    if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
     }
+    this.rafId = null;
+    this.lastFrameTime = 0;
+    this.accumulatedTime = 0;
   }
 }

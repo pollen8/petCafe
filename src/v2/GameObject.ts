@@ -48,14 +48,15 @@ export class GameObject {
     this.getDrawOrder().forEach((child) => child.draw(ctx, drawPosX, drawPosY));
   }
 
-  protected getDrawOrder() {
-    const a = this.children.toSorted((a, b) => {
-      if (a.drawLayer === "FLOOR") {
-        return -1;
+  protected getDrawOrder(children: GameObject[] = this.children) {
+    return children.toSorted((a, b) => {
+      const aFloor = a.drawLayer === "FLOOR";
+      const bFloor = b.drawLayer === "FLOOR";
+      if (aFloor !== bFloor) {
+        return aFloor ? -1 : 1;
       }
       return a.position.y >= b.position.y ? 1 : -1;
     });
-    return a;
   }
 
   public drawImage(
@@ -77,6 +78,8 @@ export class GameObject {
   destroy() {
     this.children.forEach((c) => c.destroy());
     this.parent?.removeChild(this);
+    this.parent = null;
+    events.unsubscribe(this);
   }
 
   protected absoluteY(y: number) {
