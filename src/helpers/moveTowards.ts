@@ -14,6 +14,7 @@ export const moveTowards = (
     // If close enough just snap to destination
     person.position.x = destinationPostion.x;
     person.position.y = destinationPostion.y;
+    distance = 0;
   } else {
     // move by speed towards destination
     const normalizedX = distanceToTravelX / distance;

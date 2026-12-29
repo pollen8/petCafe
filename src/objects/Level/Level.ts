@@ -31,7 +31,7 @@ export class Level extends GameObject {
         layer: "background",
         map: props.map,
       }),
-      backgroundDeco: new LevelLayer({
+      backgroundDecoration: new LevelLayer({
         size: this.size,
         layer: "backgroundDecoration",
         map: props.map,
@@ -43,7 +43,7 @@ export class Level extends GameObject {
       }),
     };
     this.map.layers.objects.forEach((item) => {
-      if (item.type === "Hero") {
+      if (item.type === "Hero" && !props.heroPosition) {
         const heroPosition = new Vector2(
           Math.floor(item.x / 16),
           Math.floor(item.y / 16)
@@ -55,12 +55,25 @@ export class Level extends GameObject {
         this.addChild(hero);
       }
       if (item.type === "Exit") {
-        this.addChild(new Exit(Math.floor(item.x), Math.floor(item.y)));
+        this.addChild(
+          new Exit(
+            gridCells(Math.floor(item.x / 16)),
+            gridCells(Math.floor(item.y / 16))
+          )
+        );
       }
       if (item.type === "Rod") {
-        this.addChild(new Rod(Math.floor(item.x), Math.floor(item.y)));
+        this.addChild(
+          new Rod(
+            gridCells(Math.floor(item.x / 16)),
+            gridCells(Math.floor(item.y / 16))
+          )
+        );
       }
     });
+    if (props.heroPosition) {
+      this.addChild(new Hero(props.heroPosition.x, props.heroPosition.y));
+    }
     this.map.collision.forEach((pos) => {
       this.walls.add(`${gridCells(pos[0])},${gridCells(pos[1])}`);
     });
@@ -70,5 +83,10 @@ export class Level extends GameObject {
     return this.children.find((child) => child instanceof Hero) as
       | Hero
       | undefined;
+  }
+
+  destroy() {
+    Object.values(this.layers).forEach((layer) => layer.destroy());
+    super.destroy();
   }
 }
