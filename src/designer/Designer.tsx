@@ -624,11 +624,7 @@ export function Designer() {
   }
 
   async function handleSaveArt() {
-    const name = normalizeArtName(artName);
-    if (!name || name === "untitled") {
-      setDialog({ kind: "saveAs", name: artName || "untitled" });
-      return;
-    }
+    const name = normalizeArtName(artName) || "untitled";
     await saveArtAs(name);
   }
 
