@@ -6,6 +6,36 @@ import type { Map } from "./src/levels/types";
 
 const LEVELS_DIR = path.resolve(process.cwd(), "src/levels");
 const SKIP_FILES = new Set(["types.ts", "catalog.ts", "converter.ts"]);
+const GENERATED_TILESETS_FILE = path.resolve(
+  process.cwd(),
+  "src/levels/generatedTilesets.ts"
+);
+const MAP_REGISTRY_FILE = path.resolve(
+  process.cwd(),
+  "src/levels/mapRegistry.ts"
+);
+const GENERATED_TILES_DIR = path.resolve(
+  process.cwd(),
+  "public/tiles/generated"
+);
+const BUILTIN_TILESET_SOURCES = new Set([
+  "grass",
+  "dirt_path",
+  "sand_water",
+  "house",
+  "outdoors",
+  "plains",
+  "water",
+]);
+
+type GeneratedTilesetEntry = {
+  source: string;
+  image: string;
+  tilewidth: number;
+  tileheight: number;
+  columns: number;
+  rows: number;
+};
 
 type MapFileEntry = {
   file: string;
@@ -61,6 +91,18 @@ export function serializeMap(map: Map, file: string): string {
         map.collision.map(([x, y]) => `    [${x}, ${y}],`).join("\n") +
         "\n  ]";
 
+  const hasTerrain =
+    map.terrain !== undefined &&
+    Object.values(map.terrain).some(
+      (record) => record && Object.keys(record).length > 0
+    );
+  const terrain = hasTerrain
+    ? `\n  terrain: ${indent(
+        JSON.stringify(map.terrain, null, 2),
+        2
+      ).trimStart()},`
+    : "";
+
   const layers = map.layers;
   return `// Edited with the in-app map editor
 import type { Map } from "${typesImport}";
@@ -77,7 +119,7 @@ export const map: Map = {
     foreground: ${formatNumberArray(layers.foreground)},
     objects: ${indent(JSON.stringify(layers.objects, null, 2), 4).trimStart()},
   },
-  collision: ${collision},
+  collision: ${collision},${terrain}
   tilesets: ${indent(JSON.stringify(map.tilesets, null, 2), 2).trimStart()},
 };
 `;
@@ -123,6 +165,52 @@ function invalidateMap(server: ViteDevServer, absPath: string) {
   }
 }
 
+function readGeneratedTilesets(): GeneratedTilesetEntry[] {
+  try {
+    const content = fs.readFileSync(GENERATED_TILESETS_FILE, "utf-8");
+    const marker = "TilesetDef[] = ";
+    const start = content.indexOf(marker);
+    const end = content.lastIndexOf(";");
+    if (start < 0 || end <= start) return [];
+    const parsed: unknown = JSON.parse(
+      content.slice(start + marker.length, end)
+    );
+    return Array.isArray(parsed) ? (parsed as GeneratedTilesetEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeGeneratedTilesets(entries: GeneratedTilesetEntry[]): void {
+  const content = `import type { TilesetDef } from "./catalog";
+
+export const GENERATED_TILESETS: TilesetDef[] = ${JSON.stringify(
+    entries,
+    null,
+    2
+  )};
+`;
+  fs.writeFileSync(GENERATED_TILESETS_FILE, content, "utf-8");
+}
+
+function isValidTilesetSource(source: string): boolean {
+  return /^[a-z0-9][a-z0-9_-]{0,39}$/.test(source);
+}
+
+function decodePngDataUrl(value: string): Buffer | null {
+  const prefix = "data:image/png;base64,";
+  if (!value.startsWith(prefix)) return null;
+  const buffer = Buffer.from(value.slice(prefix.length), "base64");
+  const pngSignature = Buffer.from([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+  ]);
+  if (buffer.length < pngSignature.length) return null;
+  if (!buffer.subarray(0, pngSignature.length).equals(pngSignature)) {
+    return null;
+  }
+  return buffer;
+}
+
 function isValidMapFile(file: string) {
   return (
     /^[a-zA-Z0-9_-]+(\/[a-zA-Z0-9_-]+)*\.ts$/.test(file) &&
@@ -150,6 +238,32 @@ function isValidMap(data: unknown): data is Map {
   if (!Array.isArray(m.layers.objects)) return false;
   if (!Array.isArray(m.collision)) return false;
   if (!Array.isArray(m.tilesets)) return false;
+  if (m.terrain !== undefined) {
+    if (
+      !m.terrain ||
+      typeof m.terrain !== "object" ||
+      Array.isArray(m.terrain)
+    ) {
+      return false;
+    }
+    for (const [layerName, record] of Object.entries(m.terrain)) {
+      if (
+        !["background", "backgroundDecoration", "foreground"].includes(
+          layerName
+        )
+      ) {
+        return false;
+      }
+      if (!record || typeof record !== "object" || Array.isArray(record)) {
+        return false;
+      }
+      for (const [key, value] of Object.entries(
+        record as Record<string, unknown>
+      )) {
+        if (!/^\d+,\d+$/.test(key) || typeof value !== "string") return false;
+      }
+    }
+  }
   return true;
 }
 
@@ -157,12 +271,89 @@ export function mapEditorPlugin(): Plugin {
   return {
     name: "petcafe-map-editor",
     apply: "serve",
+    handleHotUpdate({ file }) {
+      if (
+        file === GENERATED_TILESETS_FILE ||
+        file.startsWith(GENERATED_TILES_DIR + path.sep)
+      ) {
+        return [];
+      }
+    },
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
         const url = (req.url ?? "").split("?")[0];
-        if (!url.startsWith("/api/maps")) return next();
+        const isMapsApi = url.startsWith("/api/maps");
+        const isTilesetsApi = url.startsWith("/api/tilesets");
+        if (!isMapsApi && !isTilesetsApi) return next();
 
         try {
+          if (isTilesetsApi) {
+            if (req.method !== "POST" || url !== "/api/tilesets") {
+              sendJson(res, 405, { error: "Method not allowed" });
+              return;
+            }
+            const body = (await readJsonBody(req)) as {
+              source?: unknown;
+              imageDataUrl?: unknown;
+              columns?: unknown;
+              rows?: unknown;
+            };
+            const source =
+              typeof body.source === "string" ? body.source.trim() : "";
+            if (!isValidTilesetSource(source)) {
+              sendJson(res, 400, {
+                error:
+                  "Invalid tileset name: use lowercase letters, numbers, - or _",
+              });
+              return;
+            }
+            if (BUILTIN_TILESET_SOURCES.has(source)) {
+              sendJson(res, 400, {
+                error: "That name belongs to a built-in tileset",
+              });
+              return;
+            }
+            if (body.columns !== 3 || body.rows !== 17) {
+              sendJson(res, 400, {
+                error: "Generated tilesets must be 3 columns by 17 rows",
+              });
+              return;
+            }
+            if (typeof body.imageDataUrl !== "string") {
+              sendJson(res, 400, { error: "Missing image data" });
+              return;
+            }
+            const png = decodePngDataUrl(body.imageDataUrl);
+            if (!png) {
+              sendJson(res, 400, { error: "Invalid PNG data URL" });
+              return;
+            }
+            fs.mkdirSync(GENERATED_TILES_DIR, { recursive: true });
+            const absImage = path.resolve(GENERATED_TILES_DIR, `${source}.png`);
+            if (!absImage.startsWith(GENERATED_TILES_DIR + path.sep)) {
+              sendJson(res, 400, { error: "Invalid tileset file path" });
+              return;
+            }
+            fs.writeFileSync(absImage, png);
+            const tileset: GeneratedTilesetEntry = {
+              source,
+              image: `/tiles/generated/${source}.png`,
+              tilewidth: 16,
+              tileheight: 16,
+              columns: 3,
+              rows: 17,
+            };
+            const entries = readGeneratedTilesets().filter(
+              (entry) => entry.source !== source
+            );
+            entries.push(tileset);
+            entries.sort((a, b) => a.source.localeCompare(b.source));
+            writeGeneratedTilesets(entries);
+            invalidateMap(server, GENERATED_TILESETS_FILE);
+            sendJson(res, 200, { ok: true, tileset });
+            return;
+          }
+
           if (req.method === "GET" && url === "/api/maps") {
             const files = listMapFiles(LEVELS_DIR);
             const entries: MapFileEntry[] = [];
@@ -202,6 +393,8 @@ export function mapEditorPlugin(): Plugin {
             fs.mkdirSync(path.dirname(absPath), { recursive: true });
             fs.writeFileSync(absPath, serializeMap(body.map, file), "utf-8");
             invalidateMap(server, absPath);
+            // New map files must be picked up by the runtime's lazy glob.
+            invalidateMap(server, MAP_REGISTRY_FILE);
             sendJson(res, 200, { ok: true, file });
             return;
           }

@@ -1,3 +1,5 @@
+import { events } from "./Events";
+
 type InputDirection = "up" | "down" | "left" | "right";
 
 export class Input {
@@ -30,6 +32,11 @@ export class Input {
   }
 
   private handleKeyDown = (e: KeyboardEvent) => {
+    if (e.code === "Space") {
+      e.preventDefault();
+      if (!e.repeat) events.emit("INTERACT");
+      return;
+    }
     const direction = this.getDirection(e.code);
     if (!direction) return;
     e.preventDefault();

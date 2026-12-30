@@ -1,8 +1,10 @@
+import { events } from "../../Events";
 import { GameObject, type GameObjectProps } from "../../GameObject";
 import { gridCells } from "../../helpers/grid";
+import { loadMapById } from "../../levels/mapRegistry";
 import type { Map } from "../../levels/types";
 import { Vector2 } from "../../Vector2";
-import { Exit } from "../Exit/Exit";
+import { Exit, type ExitPortalTarget } from "../Exit/Exit";
 import { Hero } from "../Hero/Hero";
 import { NPC } from "../NPC/NPC";
 import { Pickup } from "../Pickup/Pickup";
@@ -44,6 +46,9 @@ export class Level extends GameObject {
         map: props.map,
       }),
     };
+    events.on("HERO_PORTAL", this, (target: ExitPortalTarget) => {
+      void this.followPortal(target);
+    });
     this.map.layers.objects.forEach((item) => {
       if (item.type === "Hero" && !props.heroPosition) {
         const heroPosition = new Vector2(
@@ -57,10 +62,21 @@ export class Level extends GameObject {
         this.addChild(hero);
       }
       if (item.type === "Exit") {
+        const portal: ExitPortalTarget | undefined =
+          typeof item.targetMap === "string" && item.targetMap
+            ? {
+                mapId: item.targetMap,
+                x:
+                  typeof item.targetX === "number" ? item.targetX : undefined,
+                y:
+                  typeof item.targetY === "number" ? item.targetY : undefined,
+              }
+            : undefined;
         this.addChild(
           new Exit(
             gridCells(Math.floor(item.x / 16)),
-            gridCells(Math.floor(item.y / 16))
+            gridCells(Math.floor(item.y / 16)),
+            portal
           )
         );
       }
@@ -106,6 +122,38 @@ export class Level extends GameObject {
     return this.children.find((child) => child instanceof Hero) as
       | Hero
       | undefined;
+  }
+
+  private async followPortal(target: ExitPortalTarget) {
+    const spawnX =
+      typeof target.x === "number"
+        ? gridCells(Math.floor(target.x / 16))
+        : undefined;
+    const spawnY =
+      typeof target.y === "number"
+        ? gridCells(Math.floor(target.y / 16))
+        : undefined;
+    if (target.mapId === this.map.id) {
+      const hero = this.getHero();
+      if (hero && spawnX !== undefined && spawnY !== undefined) {
+        hero.teleport(spawnX, spawnY);
+        return;
+      }
+    }
+    const targetMap = await loadMapById(target.mapId);
+    if (!this.parent) return;
+    if (!targetMap) {
+      console.warn(`Portal target map "${target.mapId}" was not found`);
+      return;
+    }
+    const nextLevel = new Level({
+      map: targetMap,
+      heroPosition:
+        spawnX !== undefined && spawnY !== undefined
+          ? new Vector2(spawnX, spawnY)
+          : undefined,
+    });
+    events.emit("CHANGE_LEVEL", nextLevel);
   }
 
   destroy() {

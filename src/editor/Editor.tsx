@@ -1,14 +1,43 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   DEFAULT_NEW_MAP_TILESETS,
   PLACEABLES,
   TILESETS,
+  registerTilesetDef,
   findPlaceable,
   findPlaceableForObject,
   type PlaceableDef,
+  type TilesetDef,
 } from "../levels/catalog";
 import type { Map, MapObject, MapTileset } from "../levels/types";
 import { fetchMaps, saveMap, type MapFileEntry } from "./api";
+import { normalizeMapTilesets } from "./normalizeMap";
+import { TileGeneratorPanel } from "./TileGeneratorPanel";
+import {
+  GRID16_LABELS,
+  GRID16_LAYOUT,
+  GRID9_ROLES,
+  GRID9_ROLE_LABELS,
+  createGeneratedGridBrush,
+  emptyTerrainMasks,
+  findBrush,
+  findPresetBrush,
+  grid16CornerLabel,
+  grid16InnerVariants,
+  loadBrushDefs,
+  persistBrushDefs,
+  planBrushCell,
+  previewBrushTile,
+  previewWangPatternTile,
+  recomputeBrushCells,
+  resizeTerrainMasks,
+  terrainFromMasks,
+  terrainMasksFromMap,
+  wangPatternCorners,
+  type BrushDef,
+  type PaintLayer,
+  type TerrainMasks,
+} from "./brushes";
 import {
   EDITOR_IMAGES,
   TILE,
@@ -25,18 +54,44 @@ import "./editor.css";
 
 type Tool =
   | "paint"
+  | "brush"
   | "erase"
   | "collision"
   | "object"
-  | "select";
+  | "select"
+  | "generator";
 
-type LayerName = "background" | "backgroundDecoration" | "foreground";
+type LayerName = PaintLayer;
+
+type HistorySnapshot = {
+  map: Map;
+  masks: TerrainMasks;
+  selectedObjectIndex: number | null;
+};
+
+const MAX_HISTORY = 50;
 
 const LAYER_LABELS: Record<LayerName, string> = {
   background: "Background",
   backgroundDecoration: "Background deco",
   foreground: "Foreground (in front of hero)",
 };
+
+function tileSwatchStyle(
+  def: TilesetDef,
+  tileIndex: number,
+  scale = 2
+): CSSProperties {
+  const col = tileIndex % def.columns;
+  const row = Math.floor(tileIndex / def.columns);
+  const w = def.tilewidth * scale;
+  const h = def.tileheight * scale;
+  return {
+    backgroundImage: `url(${def.image})`,
+    backgroundPosition: `-${col * w}px -${row * h}px`,
+    backgroundSize: `${def.columns * w}px ${def.rows * h}px`,
+  };
+}
 
 function makeEmptyMap(id: string, width: number, height: number): Map {
   const size = width * height;
@@ -78,7 +133,7 @@ function cloneMap(map: Map): Map {
     while (copy.length < size) copy.push(0);
     return copy;
   };
-  return {
+  return normalizeMapTilesets({
     id: map.id,
     width: map.width,
     height: map.height,
@@ -96,7 +151,7 @@ function cloneMap(map: Map): Map {
     tilesets: Array.isArray(map.tilesets)
       ? map.tilesets.map((t) => ({ ...t }))
       : [],
-  };
+  });
 }
 
 function collisionKey(x: number, y: number) {
@@ -152,6 +207,11 @@ export function Editor() {
   const [layer, setLayer] = useState<LayerName>("background");
   const [selectedSource, setSelectedSource] = useState<string>("grass");
   const [selectedTile, setSelectedTile] = useState<SelectedTile | null>(null);
+  const [brushes, setBrushes] = useState<BrushDef[]>(loadBrushDefs);
+  const [selectedBrushId, setSelectedBrushId] = useState<string>("grass-patch-16");
+  const [editGridCell, setEditGridCell] = useState<number | null>(null);
+  const [editInnerMask, setEditInnerMask] = useState<number>(0);
+  const [newBrushSource, setNewBrushSource] = useState<string>("grass");
   const [selectedPlaceableKey, setSelectedPlaceableKey] =
     useState<string>("Hero");
   const [selectedObjectIndex, setSelectedObjectIndex] = useState<number | null>(
@@ -173,18 +233,39 @@ export function Editor() {
   const [newHeight, setNewHeight] = useState(20);
   const [images, setImages] = useState<Record<string, HTMLImageElement>>({});
   const [imagesReady, setImagesReady] = useState(false);
+  const [imagesVersion, setImagesVersion] = useState(0);
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const baseCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const baseKeyRef = useRef<string>("");
-  const paintModeRef = useRef<"paint" | "erase" | "collision-add" | "collision-remove" | null>(null);
+  const paintModeRef = useRef<
+    | "paint"
+    | "erase"
+    | "collision-add"
+    | "collision-remove"
+    | "brush"
+    | "brush-erase"
+    | null
+  >(null);
+  const masksRef = useRef<TerrainMasks>(emptyTerrainMasks());
+  const brushesRef = useRef<BrushDef[]>(brushes);
+  brushesRef.current = brushes;
+  const activeBrush: BrushDef | undefined =
+    findBrush(brushes, selectedBrushId) ?? brushes[0];
   const dragObjectRef = useRef<{
     index: number;
     dx: number;
     dy: number;
   } | null>(null);
+  const undoStackRef = useRef<HistorySnapshot[]>([]);
+  const redoStackRef = useRef<HistorySnapshot[]>([]);
+  const dragHistoryRef = useRef<HistorySnapshot | null>(null);
   const saveRef = useRef<() => void>(() => {});
   const deleteRef = useRef<() => void>(() => {});
+  const undoRef = useRef<() => void>(() => {});
+  const redoRef = useRef<() => void>(() => {});
   const selectedIndexRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -202,6 +283,17 @@ export function Editor() {
         return;
       }
       if (typing) return;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) redoRef.current();
+        else undoRef.current();
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        redoRef.current();
+        return;
+      }
       if (
         (e.key === "Delete" || e.key === "Backspace") &&
         selectedIndexRef.current !== null
@@ -242,10 +334,16 @@ export function Editor() {
         const first = entries[0];
         if (first) {
           const cloned = cloneMap(first.map);
+          masksRef.current = terrainMasksFromMap(first.map, brushesRef.current);
           setSelectedFile(first.file);
           setFilePath(first.file);
           setMap(cloned);
           setSavedSnapshot(JSON.stringify(cloned));
+          undoStackRef.current = [];
+          redoStackRef.current = [];
+          dragHistoryRef.current = null;
+          setCanUndo(false);
+          setCanRedo(false);
           setStatus(`Loaded ${first.file}`);
         }
       })
@@ -264,6 +362,7 @@ export function Editor() {
         zoom,
         show,
         ready: imagesReady,
+        imagesVersion,
       })
     : "";
 
@@ -276,10 +375,24 @@ export function Editor() {
       baseCanvasRef.current = renderBase({ map, zoom, images, show });
       baseKeyRef.current = baseRenderKey;
     }
-    const previewTile =
+    let previewTile: SelectedTile | null =
       tool === "paint" && selectedTile
         ? { source: selectedTile.source, localIndex: selectedTile.localIndex }
         : null;
+    if (tool === "brush" && hoverCell && activeBrush) {
+      const localIndex = previewBrushTile(
+        map,
+        masksRef.current,
+        layer,
+        activeBrush,
+        brushes,
+        hoverCell.x,
+        hoverCell.y
+      );
+      if (localIndex !== null) {
+        previewTile = { source: activeBrush.tileset, localIndex };
+      }
+    }
     const previewPlaceable =
       tool === "object" ? findPlaceable(selectedPlaceableKey) ?? null : null;
     drawOverlays(ctx, baseCanvasRef.current, {
@@ -299,21 +412,27 @@ export function Editor() {
     show,
     images,
     imagesReady,
+    imagesVersion,
     baseRenderKey,
     selectedObjectIndex,
     hoverCell,
     selectedTile,
     tool,
     selectedPlaceableKey,
+    layer,
+    activeBrush,
+    brushes,
   ]);
 
   function loadMapEntry(entry: MapFileEntry) {
     const cloned = cloneMap(entry.map);
+    masksRef.current = terrainMasksFromMap(entry.map, brushesRef.current);
     setSelectedFile(entry.file);
     setFilePath(entry.file);
     setMap(cloned);
     setSavedSnapshot(JSON.stringify(cloned));
     setSelectedObjectIndex(null);
+    resetHistory();
     setStatus(`Loaded ${entry.file}`);
   }
 
@@ -333,11 +452,13 @@ export function Editor() {
     if (isDirty && !window.confirm("Discard unsaved changes?")) return;
     const relFile = `${name}.ts`;
     const created = makeEmptyMap(name, newWidth, newHeight);
+    masksRef.current = emptyTerrainMasks();
     setSelectedFile("");
     setFilePath(relFile);
     setMap(created);
     setSavedSnapshot("");
     setSelectedObjectIndex(null);
+    resetHistory();
     setStatus(`New map "${name}" (${newWidth}x${newHeight}) — not saved yet`);
   }
 
@@ -350,7 +471,10 @@ export function Editor() {
     }
     try {
       setStatus("Saving…");
-      await saveMap(file, map);
+      const terrain = terrainFromMasks(masksRef.current);
+      const payload: Map =
+        Object.keys(terrain).length > 0 ? { ...map, terrain } : map;
+      await saveMap(file, payload);
       setSelectedFile(file);
       setSavedSnapshot(JSON.stringify(map));
       setStatus(`Saved ${file} — the game hot-reloads this map`);
@@ -373,6 +497,66 @@ export function Editor() {
     return { cx, cy, px, py };
   }
 
+  function refreshHistoryFlags() {
+    setCanUndo(undoStackRef.current.length > 0);
+    setCanRedo(redoStackRef.current.length > 0);
+  }
+
+  function captureSnapshot(): HistorySnapshot | null {
+    if (!map) return null;
+    return {
+      map,
+      masks: masksRef.current,
+      selectedObjectIndex,
+    };
+  }
+
+  function pushHistory(snapshot: HistorySnapshot | null = captureSnapshot()) {
+    if (!snapshot) return;
+    undoStackRef.current.push(snapshot);
+    if (undoStackRef.current.length > MAX_HISTORY) {
+      undoStackRef.current.shift();
+    }
+    redoStackRef.current = [];
+    refreshHistoryFlags();
+  }
+
+  function resetHistory() {
+    undoStackRef.current = [];
+    redoStackRef.current = [];
+    dragHistoryRef.current = null;
+    refreshHistoryFlags();
+  }
+
+  function restoreSnapshot(snapshot: HistorySnapshot) {
+    masksRef.current = snapshot.masks;
+    setMap(snapshot.map);
+    setSelectedObjectIndex(snapshot.selectedObjectIndex);
+    paintModeRef.current = null;
+    dragObjectRef.current = null;
+    dragHistoryRef.current = null;
+  }
+
+  function undo() {
+    const previous = undoStackRef.current.pop();
+    if (!previous) return;
+    const current = captureSnapshot();
+    if (current) redoStackRef.current.push(current);
+    restoreSnapshot(previous);
+    refreshHistoryFlags();
+    setStatus("Undo");
+  }
+
+  function redo() {
+    const next = redoStackRef.current.pop();
+    if (!next) return;
+    const current = captureSnapshot();
+    if (current) undoStackRef.current.push(current);
+    restoreSnapshot(next);
+    refreshHistoryFlags();
+    setStatus("Redo");
+  }
+
   function setTileAt(target: Map, x: number, y: number, value: number) {
     const next = { ...target };
     const nextLayers = { ...next.layers };
@@ -383,19 +567,46 @@ export function Editor() {
     return next;
   }
 
-  function paintAt(cx: number, cy: number, erase: boolean) {
+  function paintAt(
+    cx: number,
+    cy: number,
+    erase: boolean,
+    recordHistory = false
+  ) {
     const tile = selectedTile;
     const activeTool = tool;
+    if (activeTool === "paint" && !erase && !tile) return;
+    if (recordHistory) pushHistory();
+    const key = `${cx},${cy}`;
+    const hadMask = !!masksRef.current[layer][key];
+    let nextMasks = masksRef.current;
+    if (hadMask) {
+      nextMasks = {
+        ...masksRef.current,
+        [layer]: { ...masksRef.current[layer] },
+      };
+      delete nextMasks[layer][key];
+      masksRef.current = nextMasks;
+    }
+    const affected: { x: number; y: number }[] = [];
+    if (hadMask) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          affected.push({ x: cx + dx, y: cy + dy });
+        }
+      }
+    }
     setMap((prev) => {
       if (!prev) return prev;
+      let next = prev;
+      let value = 0;
       if (activeTool === "paint" && !erase) {
         if (!tile) return prev;
         const def = TILESETS.find((t) => t.source === tile.source);
         if (!def) return prev;
-        let base = prev;
-        let ts = findTilesetBySource(base.tilesets, tile.source);
+        let ts = findTilesetBySource(next.tilesets, tile.source);
         if (!ts) {
-          const nextGid = base.tilesets.reduce(
+          const nextGid = next.tilesets.reduce(
             (max, t) => Math.max(max, t.firstgid + t.tilecount),
             1
           );
@@ -407,27 +618,77 @@ export function Editor() {
             tilecount: def.columns * def.rows,
             columns: def.columns,
           };
-          base = {
-            ...base,
-            tilesets: [...base.tilesets, ts].sort(
+          next = {
+            ...next,
+            tilesets: [...next.tilesets, ts].sort(
               (a, b) => b.firstgid - a.firstgid
             ),
           };
         }
-        return setTileAt(base, cx, cy, ts.firstgid + tile.localIndex);
+        value = ts.firstgid + tile.localIndex;
       }
-      if (activeTool === "paint" || activeTool === "erase") {
-        return setTileAt(prev, cx, cy, 0);
+      next = setTileAt(next, cx, cy, value);
+      if (affected.length > 0) {
+        next = recomputeBrushCells(
+          next,
+          nextMasks,
+          layer,
+          brushes,
+          affected,
+          null
+        );
       }
-      return prev;
+      return next;
     });
   }
 
-  function applyCollision(cx: number, cy: number, add: boolean) {
+  function brushAt(
+    cx: number,
+    cy: number,
+    erase: boolean,
+    recordHistory = false
+  ) {
+    if (!map || !activeBrush) return;
+    const plan = planBrushCell(
+      map,
+      masksRef.current,
+      layer,
+      brushes,
+      activeBrush,
+      cx,
+      cy,
+      erase
+    );
+    if (!plan.changed) return;
+    if (recordHistory) pushHistory();
+    masksRef.current = plan.masks;
+    setMap((prev) =>
+      prev
+        ? recomputeBrushCells(
+            prev,
+            plan.masks,
+            layer,
+            brushes,
+            plan.cells,
+            plan.override
+          )
+        : prev
+    );
+  }
+
+  function applyCollision(
+    cx: number,
+    cy: number,
+    add: boolean,
+    recordHistory = false
+  ) {
+    if (!map) return;
+    const key = collisionKey(cx, cy);
+    if (makeCollisionSet(map).has(key) === add) return;
+    if (recordHistory) pushHistory();
     setMap((prev) => {
       if (!prev) return prev;
       const set = makeCollisionSet(prev);
-      const key = collisionKey(cx, cy);
       if (add) set.add(key);
       else set.delete(key);
       return { ...prev, collision: sortedCollision(set) };
@@ -438,6 +699,7 @@ export function Editor() {
     if (!map) return;
     const def = findPlaceable(selectedPlaceableKey);
     if (!def) return;
+    pushHistory();
     const obj = objectFromPlaceable(def, cx * TILE, cy * TILE);
     const objects = [...map.layers.objects, obj];
     setMap((prev) =>
@@ -453,6 +715,7 @@ export function Editor() {
     const cell = cellFromEvent(e);
     if (!cell) return;
     e.currentTarget.setPointerCapture(e.pointerId);
+    dragHistoryRef.current = null;
     const { cx, cy, px, py } = cell;
 
     if (tool === "select") {
@@ -466,6 +729,7 @@ export function Editor() {
           dx: px - anchor.x,
           dy: py - anchor.y,
         };
+        dragHistoryRef.current = captureSnapshot();
       }
       return;
     }
@@ -473,7 +737,7 @@ export function Editor() {
     if (tool === "collision") {
       const has = makeCollisionSet(map).has(collisionKey(cx, cy));
       paintModeRef.current = has ? "collision-remove" : "collision-add";
-      applyCollision(cx, cy, !has);
+      applyCollision(cx, cy, !has, true);
       return;
     }
 
@@ -490,6 +754,7 @@ export function Editor() {
             dx: px - anchor.x,
             dy: py - anchor.y,
           };
+          dragHistoryRef.current = captureSnapshot();
           return;
         }
       }
@@ -497,10 +762,17 @@ export function Editor() {
       return;
     }
 
+    if (tool === "brush") {
+      const erase = e.button === 2;
+      paintModeRef.current = erase ? "brush-erase" : "brush";
+      brushAt(cx, cy, erase, true);
+      return;
+    }
+
     if (tool === "paint" || tool === "erase") {
       const erase = tool === "erase" || e.button === 2;
       paintModeRef.current = erase ? "erase" : "paint";
-      paintAt(cx, cy, erase);
+      paintAt(cx, cy, erase, true);
     }
   }
 
@@ -517,6 +789,10 @@ export function Editor() {
       const newX = Math.round((cell.px - drag.dx) / TILE) * TILE;
       const newY = Math.round((cell.py - drag.dy) / TILE) * TILE;
       if (newX !== obj.x || newY !== obj.y) {
+        if (dragHistoryRef.current) {
+          pushHistory(dragHistoryRef.current);
+          dragHistoryRef.current = null;
+        }
         setMap((prev) => {
           if (!prev) return prev;
           const current = prev.layers.objects[drag.index];
@@ -534,6 +810,10 @@ export function Editor() {
       applyCollision(cell.cx, cell.cy, true);
     } else if (paintModeRef.current === "collision-remove") {
       applyCollision(cell.cx, cell.cy, false);
+    } else if (paintModeRef.current === "brush") {
+      brushAt(cell.cx, cell.cy, false);
+    } else if (paintModeRef.current === "brush-erase") {
+      brushAt(cell.cx, cell.cy, true);
     } else if (paintModeRef.current === "paint") {
       paintAt(cell.cx, cell.cy, false);
     } else {
@@ -544,10 +824,13 @@ export function Editor() {
   function endPointer() {
     paintModeRef.current = null;
     dragObjectRef.current = null;
+    dragHistoryRef.current = null;
   }
 
   function updateSelectedObject(patch: Partial<MapObject>) {
-    if (selectedObjectIndex === null) return;
+    if (selectedObjectIndex === null || !map) return;
+    if (!map.layers.objects[selectedObjectIndex]) return;
+    pushHistory();
     setMap((prev) => {
       if (!prev) return prev;
       const objects = [...prev.layers.objects];
@@ -559,7 +842,9 @@ export function Editor() {
   }
 
   function deleteSelectedObject() {
-    if (selectedObjectIndex === null) return;
+    if (selectedObjectIndex === null || !map) return;
+    if (!map.layers.objects[selectedObjectIndex]) return;
+    pushHistory();
     setMap((prev) => {
       if (!prev) return prev;
       const objects = prev.layers.objects.filter(
@@ -572,6 +857,16 @@ export function Editor() {
 
   function resizeMap(newW: number, newH: number) {
     if (newW < 1 || newH < 1) return;
+    if (!map) return;
+    if (newW === map.width && newH === map.height) return;
+    pushHistory();
+    masksRef.current = resizeTerrainMasks(
+      masksRef.current,
+      map.width,
+      map.height,
+      newW,
+      newH
+    );
     setMap((prev) => {
       if (!prev) return prev;
       const resize = (arr: number[]) => {
@@ -607,17 +902,176 @@ export function Editor() {
     setShow((s) => ({ ...s, [layerName]: !s[layerName] }));
   }
 
+  function updateBrushes(next: BrushDef[]) {
+    setBrushes(next);
+    persistBrushDefs(next);
+  }
+
+  function assignGridCell(
+    brushId: string,
+    cellIndex: number,
+    tileIndex: number | null
+  ) {
+    const next = brushes.map((b) => {
+      if (b.id !== brushId || b.kind === "wang") return b;
+      const cells = b.cells.slice();
+      cells[cellIndex] = tileIndex;
+      return { ...b, cells };
+    });
+    updateBrushes(next);
+  }
+
+  function assignInnerCell(
+    brushId: string,
+    orthMask: number,
+    cornerMask: number,
+    tileIndex: number | null
+  ) {
+    const key = `${orthMask}:${cornerMask}`;
+    const next = brushes.map((b) => {
+      if (b.id !== brushId || b.kind !== "grid16") return b;
+      const innerCells = { ...(b.innerCells ?? {}) };
+      if (tileIndex === null) delete innerCells[key];
+      else innerCells[key] = tileIndex;
+      return { ...b, innerCells };
+    });
+    updateBrushes(next);
+  }
+
+  function renameBrush(brushId: string, label: string) {
+    updateBrushes(
+      brushes.map((b) => (b.id === brushId ? { ...b, label } : b))
+    );
+  }
+
+  function resetGridBrush(brushId: string) {
+    const preset = findPresetBrush(brushId);
+    if (!preset || preset.kind === "wang") return;
+    updateBrushes(
+      brushes.map((b) => {
+        if (b.id !== brushId || b.kind === "wang") return b;
+        if (b.kind === "grid16" && preset.kind === "grid16") {
+          return {
+            ...b,
+            cells: preset.cells.slice(),
+            innerCells: preset.innerCells
+              ? { ...preset.innerCells }
+              : undefined,
+            label: preset.label,
+          };
+        }
+        return { ...b, cells: preset.cells.slice(), label: preset.label };
+      })
+    );
+  }
+
+  function deleteBrush(brushId: string) {
+    const target = findBrush(brushes, brushId);
+    if (!target || target.builtin) return;
+    if (!window.confirm(`Delete brush "${target.label}"?`)) return;
+    const next = brushes.filter((b) => b.id !== brushId);
+    updateBrushes(next);
+    if (selectedBrushId === brushId) {
+      setSelectedBrushId(next[0]?.id ?? "");
+      setEditGridCell(null);
+      setEditInnerMask(0);
+    }
+  }
+
+  function addGridBrush(kind: "grid9" | "grid16") {
+    const def = TILESETS.find((t) => t.source === newBrushSource);
+    if (!def) return;
+    const id = `custom-${newBrushSource}-${kind}-${Date.now()}`;
+    const count = kind === "grid9" ? 9 : 16;
+    const brush: BrushDef = {
+      kind,
+      id,
+      label: `${def.source} ${kind === "grid9" ? "3×3" : "4×4"} brush`,
+      tileset: def.source,
+      cells: new Array<number | null>(count).fill(null),
+      builtin: false,
+    };
+    updateBrushes([...brushes, brush]);
+    setSelectedBrushId(id);
+    setEditGridCell(0);
+    setEditInnerMask(0);
+  }
+
   saveRef.current = () => {
     void handleSave();
   };
   deleteRef.current = deleteSelectedObject;
+  undoRef.current = undo;
+  redoRef.current = redo;
   selectedIndexRef.current = selectedObjectIndex;
+
+  function handleGeneratedTilesetCreated(
+    tileset: TilesetDef,
+    label: string,
+    imageDataUrl: string
+  ) {
+    registerTilesetDef(tileset);
+    const brush = createGeneratedGridBrush(tileset.source, label);
+    updateBrushes([
+      ...brushes.filter((b) => b.id !== brush.id),
+      brush,
+    ]);
+    setSelectedSource(tileset.source);
+    setSelectedTile(null);
+    setSelectedBrushId(brush.id);
+    loadImage(imageDataUrl)
+      .then((image) => {
+        setImages((prev) => ({ ...prev, [tileset.image]: image }));
+        setImagesVersion((v) => v + 1);
+      })
+      .catch((err: unknown) => {
+        setStatus(
+          `Saved tileset, but failed to load preview image: ${String(err)}`
+        );
+      });
+  }
 
   const palette = tilePalette(selectedSource);
   const selectedObject =
     map && selectedObjectIndex !== null
       ? map.layers.objects[selectedObjectIndex] ?? null
       : null;
+  const portalMaps = (() => {
+    const byId = new Map<
+      string,
+      { id: string; file: string; map: Map }
+    >();
+    for (const entry of maps) {
+      byId.set(entry.id, { id: entry.id, file: entry.file, map: entry.map });
+    }
+    if (map) {
+      byId.set(map.id, { id: map.id, file: filePath || "(current)", map });
+    }
+    return Array.from(byId.values()).sort((a, b) => a.id.localeCompare(b.id));
+  })();
+  const portalTargetMap =
+    selectedObject?.type === "Exit" && selectedObject.targetMap
+      ? portalMaps.find((entry) => entry.id === selectedObject.targetMap)
+      : undefined;
+  const portalTargetExits =
+    portalTargetMap?.map.layers.objects.filter((o) => o.type === "Exit") ?? [];
+  const portalTargetExitIndex =
+    selectedObject?.type === "Exit"
+      ? portalTargetExits.findIndex((exit) => {
+          if (
+            typeof selectedObject.targetX !== "number" ||
+            typeof selectedObject.targetY !== "number"
+          ) {
+            return false;
+          }
+          return (
+            Math.floor(exit.x / TILE) ===
+              Math.floor(selectedObject.targetX / TILE) &&
+            Math.floor(exit.y / TILE) ===
+              Math.floor(selectedObject.targetY / TILE)
+          );
+        })
+      : -1;
 
   return (
     <div className="editor-root">
@@ -667,6 +1121,12 @@ export function Editor() {
         <button onClick={handleSave} disabled={!map}>
           Save{isDirty ? " *" : ""}
         </button>
+        <button onClick={undo} disabled={!canUndo} title="Undo (Ctrl+Z)">
+          Undo
+        </button>
+        <button onClick={redo} disabled={!canRedo} title="Redo (Ctrl+Y)">
+          Redo
+        </button>
         <span className="editor-sep" />
         <label>
           Zoom{" "}
@@ -691,10 +1151,12 @@ export function Editor() {
               {(
                 [
                   ["paint", "Paint tile"],
+                  ["brush", "Brush (edges)"],
                   ["erase", "Erase"],
                   ["collision", "Collision"],
                   ["object", "Place object"],
                   ["select", "Select / move"],
+                  ["generator", "Tile generator"],
                 ] as [Tool, string][]
               ).map(([value, label]) => (
                 <button
@@ -764,6 +1226,16 @@ export function Editor() {
             </p>
           </section>
 
+          {tool === "generator" && (
+            <section>
+              <h4>Tile generator</h4>
+              <TileGeneratorPanel
+                onCreated={handleGeneratedTilesetCreated}
+                onStatus={setStatus}
+              />
+            </section>
+          )}
+
           {tool === "paint" && (
             <section>
               <h4>Tiles</h4>
@@ -823,6 +1295,416 @@ export function Editor() {
             </section>
           )}
 
+          {tool === "brush" && (
+            <section>
+              <h4>Brush</h4>
+              <div className="editor-brush-list">
+                {brushes.map((brush) => (
+                  <button
+                    key={brush.id}
+                    className={`editor-brush-item${
+                      brush.id === selectedBrushId ? " active" : ""
+                    }`}
+                    onClick={() => {
+                      setSelectedBrushId(brush.id);
+                      setEditGridCell(null);
+                      setEditInnerMask(0);
+                    }}
+                  >
+                    <span>{brush.label}</span>
+                    <small>
+                      {brush.kind === "wang"
+                        ? "wang corners"
+                        : brush.kind === "grid9"
+                        ? "3×3 grid"
+                        : "4×4 grid"}{" "}
+                      · {brush.tileset}
+                    </small>
+                  </button>
+                ))}
+              </div>
+              {activeBrush && (
+                <div className="editor-brush-detail">
+                  {activeBrush.kind === "wang" ? (
+                    <>
+                      <p className="editor-hint">
+                        Fills <strong>{activeBrush.fillName}</strong> over{" "}
+                        <strong>{activeBrush.backgroundName}</strong> using a
+                        Tiled corner wang set ({activeBrush.tiles.length}{" "}
+                        matching tiles). Corners resolve from the cells around
+                        each tile vertex, so paint over a{" "}
+                        {activeBrush.backgroundName} area (or paint a larger
+                        shape). Right-click erases back to{" "}
+                        {activeBrush.backgroundName}.
+                      </p>
+                      <div className="editor-brush-grid cols-4 editor-brush-pattern-grid">
+                        {Array.from({ length: 16 }, (_, mask) => {
+                          const def = TILESETS.find(
+                            (t) => t.source === activeBrush.tileset
+                          );
+                          const tileIndex = previewWangPatternTile(
+                            activeBrush,
+                            mask
+                          );
+                          const corners = wangPatternCorners(
+                            activeBrush,
+                            mask
+                          );
+                          const filled = ["TL", "TR", "BR", "BL"].filter(
+                            (_, i) =>
+                              corners[i] === activeBrush.fillColor
+                          );
+                          return (
+                            <div
+                              key={mask}
+                              className="editor-brush-cell editor-brush-cell-pattern"
+                              title={`Fill corners: ${
+                                filled.length ? filled.join(" + ") : "none"
+                              } (pattern ${mask})`}
+                            >
+                              {def && tileIndex !== null ? (
+                                <span
+                                  className="editor-brush-cell-tile"
+                                  style={tileSwatchStyle(def, tileIndex)}
+                                />
+                              ) : (
+                                <span className="editor-brush-cell-empty">
+                                  ·
+                                </span>
+                              )}
+                              <em>{mask}</em>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <p className="editor-hint editor-hint-small">
+                        4×4 corner preview (TL=1 · TR=2 · BR=4 · BL=8).
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <label className="editor-field">
+                        Brush name
+                        <input
+                          value={activeBrush.label}
+                          onChange={(e) =>
+                            renameBrush(activeBrush.id, e.target.value)
+                          }
+                        />
+                      </label>
+                      <p className="editor-hint">
+                        {activeBrush.kind === "grid9"
+                          ? "3×3 edge/corner grid: pick which tile is used depending on which sides are exposed. Click a cell, then choose its tile below."
+                          : "4×4 neighbour grid: pick which tile is used for each connected-neighbour mask (N/E/S/W). Click a cell, then choose its tile below."}
+                      </p>
+                      {activeBrush.kind === "grid16" && (
+                        <>
+                          <p className="editor-hint editor-hint-small">
+                            Layout follows the map: N top, S bottom, W left, E right.
+                          </p>
+                          <p className="editor-hint editor-hint-small">
+                            Cyan edges show which sides connect to another brush
+                            tile. Dotted cells have inner-corner variants.
+                          </p>
+                        </>
+                      )}
+                      <div
+                        className={`editor-brush-grid cols-${
+                          activeBrush.kind === "grid9" ? "3" : "4"
+                        }`}
+                      >
+                        {(activeBrush.kind === "grid9"
+                          ? activeBrush.cells.map((_, idx) => idx)
+                          : GRID16_LAYOUT
+                        ).map((idx) => {
+                          const tileIndex = activeBrush.cells[idx];
+                          const def = TILESETS.find(
+                            (t) => t.source === activeBrush.tileset
+                          );
+                          const role =
+                            activeBrush.kind === "grid9"
+                              ? GRID9_ROLES[idx]
+                              : GRID16_LABELS[idx];
+                          const hasInner =
+                            activeBrush.kind === "grid16" &&
+                            grid16InnerVariants(idx).length > 1;
+                          const title =
+                            activeBrush.kind === "grid9"
+                              ? `Role: ${
+                                  GRID9_ROLE_LABELS[
+                                    GRID9_ROLES[
+                                      idx
+                                    ] as keyof typeof GRID9_ROLE_LABELS
+                                  ]
+                                }${
+                                  tileIndex !== null
+                                    ? ` — tile #${tileIndex}`
+                                    : ""
+                                }`
+                              : `Connected neighbours: ${
+                                  GRID16_LABELS[idx]
+                                }${
+                                  tileIndex !== null
+                                    ? ` — tile #${tileIndex}`
+                                    : ""
+                                }${
+                                  hasInner
+                                    ? " (has inner-corner variants)"
+                                    : ""
+                                }`;
+                          return (
+                            <button
+                              key={idx}
+                              className={`editor-brush-cell${
+                                editGridCell === idx ? " active" : ""
+                              }${hasInner ? " editor-brush-cell-has-inner" : ""}`}
+                              title={title}
+                              onClick={() => {
+                                setEditGridCell(
+                                  editGridCell === idx ? null : idx
+                                );
+                                setEditInnerMask(0);
+                              }}
+                            >
+                              <span className="editor-brush-cell-preview">
+                                {def && tileIndex !== null ? (
+                                  <span
+                                    className="editor-brush-cell-tile"
+                                    style={tileSwatchStyle(def, tileIndex)}
+                                  />
+                                ) : (
+                                  <span className="editor-brush-cell-empty">
+                                    ·
+                                  </span>
+                                )}
+                                {activeBrush.kind === "grid16" && (
+                                  <>
+                                    {idx & 1 ? (
+                                      <span className="editor-brush-link editor-brush-link-n" />
+                                    ) : null}
+                                    {idx & 2 ? (
+                                      <span className="editor-brush-link editor-brush-link-e" />
+                                    ) : null}
+                                    {idx & 4 ? (
+                                      <span className="editor-brush-link editor-brush-link-s" />
+                                    ) : null}
+                                    {idx & 8 ? (
+                                      <span className="editor-brush-link editor-brush-link-w" />
+                                    ) : null}
+                                  </>
+                                )}
+                              </span>
+                              <em>{role}</em>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {editGridCell !== null &&
+                        (() => {
+                          const editCell = editGridCell;
+                          const def = TILESETS.find(
+                            (t) => t.source === activeBrush.tileset
+                          );
+                          if (!def) return null;
+                          const innerCells =
+                            activeBrush.kind === "grid16"
+                              ? activeBrush.innerCells
+                              : undefined;
+                          const variants =
+                            activeBrush.kind === "grid16"
+                              ? grid16InnerVariants(editCell)
+                              : [];
+                          const selectedTile =
+                            activeBrush.kind === "grid16" && editInnerMask !== 0
+                              ? innerCells?.[`${editCell}:${editInnerMask}`] ??
+                                null
+                              : activeBrush.cells[editCell];
+                          return (
+                            <div className="editor-brush-edit">
+                              {variants.length > 1 && (
+                                <div className="editor-brush-inner">
+                                  <div className="editor-brush-edit-head">
+                                    <span>Inner corner when diagonal empty</span>
+                                  </div>
+                                  <p className="editor-hint editor-hint-small">
+                                    Pick the tile used when the listed diagonal
+                                    cell has no brush tile.
+                                  </p>
+                                  <div className="editor-brush-variants">
+                                    {variants.map((variantMask) => {
+                                      const variantTile =
+                                        variantMask === 0
+                                          ? activeBrush.cells[editCell]
+                                          : innerCells?.[
+                                              `${editCell}:${variantMask}`
+                                            ] ??
+                                            activeBrush.cells[editCell];
+                                      const variantLabel =
+                                        variantMask === 0
+                                          ? "full"
+                                          : grid16CornerLabel(variantMask);
+                                      return (
+                                        <button
+                                          key={variantMask}
+                                          className={`editor-brush-variant${
+                                            editInnerMask === variantMask
+                                              ? " active"
+                                              : ""
+                                          }`}
+                                          title={
+                                            variantMask === 0
+                                              ? "Full corner (no empty diagonal)"
+                                              : `Empty diagonal: ${grid16CornerLabel(
+                                                  variantMask
+                                                )}`
+                                          }
+                                          onClick={() =>
+                                            setEditInnerMask(variantMask)
+                                          }
+                                        >
+                                          <span className="editor-brush-cell-preview">
+                                            {variantTile !== null ? (
+                                              <span
+                                                className="editor-brush-cell-tile"
+                                                style={tileSwatchStyle(
+                                                  def,
+                                                  variantTile
+                                                )}
+                                              />
+                                            ) : (
+                                              <span className="editor-brush-cell-empty">
+                                                ·
+                                              </span>
+                                            )}
+                                          </span>
+                                          <em>{variantLabel}</em>
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )}
+                              <div className="editor-brush-edit-head">
+                                <span>
+                                  Tile for{" "}
+                                  <strong>
+                                    {activeBrush.kind === "grid9"
+                                      ? GRID9_ROLES[editCell]
+                                      : `${GRID16_LABELS[editCell]}${
+                                          editInnerMask !== 0
+                                            ? ` · ${grid16CornerLabel(
+                                                editInnerMask
+                                              )} empty`
+                                            : ""
+                                        }`}
+                                  </strong>
+                                </span>
+                                <button
+                                  onClick={() => {
+                                    if (
+                                      activeBrush.kind === "grid16" &&
+                                      editInnerMask !== 0
+                                    ) {
+                                      assignInnerCell(
+                                        activeBrush.id,
+                                        editCell,
+                                        editInnerMask,
+                                        null
+                                      );
+                                    } else {
+                                      assignGridCell(
+                                        activeBrush.id,
+                                        editCell,
+                                        null
+                                      );
+                                    }
+                                  }}
+                                >
+                                  Clear
+                                </button>
+                              </div>
+                              <div className="editor-brush-picker">
+                                {Array.from(
+                                  { length: def.columns * def.rows },
+                                  (_, idx) => idx
+                                ).map((idx) => (
+                                  <button
+                                    key={idx}
+                                    className={`editor-brush-swatch${
+                                      selectedTile === idx ? " active" : ""
+                                    }`}
+                                    title={`Tile #${idx}`}
+                                    onClick={() => {
+                                      if (
+                                        activeBrush.kind === "grid16" &&
+                                        editInnerMask !== 0
+                                      ) {
+                                        assignInnerCell(
+                                          activeBrush.id,
+                                          editCell,
+                                          editInnerMask,
+                                          idx
+                                        );
+                                      } else {
+                                        assignGridCell(
+                                          activeBrush.id,
+                                          editCell,
+                                          idx
+                                        );
+                                      }
+                                    }}
+                                  >
+                                    <span style={tileSwatchStyle(def, idx)} />
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        })()}
+                      <div className="editor-coord-row editor-brush-actions">
+                        {activeBrush.builtin && (
+                          <button
+                            onClick={() => resetGridBrush(activeBrush.id)}
+                          >
+                            Reset grid
+                          </button>
+                        )}
+                        {!activeBrush.builtin && (
+                          <button onClick={() => deleteBrush(activeBrush.id)}>
+                            Delete brush
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+              <div className="editor-brush-new">
+                <label className="editor-field">
+                  New grid brush from
+                  <select
+                    value={newBrushSource}
+                    onChange={(e) => setNewBrushSource(e.target.value)}
+                  >
+                    {TILESETS.map((ts) => (
+                      <option key={ts.source} value={ts.source}>
+                        {ts.source}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div className="editor-coord-row">
+                  <button onClick={() => addGridBrush("grid9")}>
+                    New 3×3
+                  </button>
+                  <button onClick={() => addGridBrush("grid16")}>
+                    New 4×4
+                  </button>
+                </div>
+              </div>
+            </section>
+          )}
+
           {(tool === "object" || tool === "select") && (
             <section>
               <h4>Objects</h4>
@@ -858,7 +1740,7 @@ export function Editor() {
             </section>
           )}
 
-          {selectedObject && tool === "select" && (
+          {selectedObject && (tool === "select" || tool === "object") && (
             <section>
               <h4>Selected object</h4>
               <label className="editor-field">
@@ -919,6 +1801,94 @@ export function Editor() {
                 {selectedObject.variant ? ` (${selectedObject.variant})` : ""}
                 {selectedObject.resource ? ` (${selectedObject.resource})` : ""}
               </p>
+              {selectedObject.type === "Exit" && (
+                <div className="editor-portal-config">
+                  <h4>Portal destination</h4>
+                  <label className="editor-field">
+                    Target map
+                    <select
+                      value={selectedObject.targetMap ?? ""}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        updateSelectedObject({
+                          targetMap: value || undefined,
+                          targetX: undefined,
+                          targetY: undefined,
+                        });
+                      }}
+                    >
+                      <option value="">None (no portal)</option>
+                      {selectedObject.targetMap && !portalTargetMap && (
+                        <option value={selectedObject.targetMap}>
+                          {selectedObject.targetMap} (missing map)
+                        </option>
+                      )}
+                      {portalMaps.map((entry) => (
+                        <option key={entry.id} value={entry.id}>
+                          {entry.id}
+                          {entry.id === map?.id
+                            ? " (current map)"
+                            : ` (${entry.file})`}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {selectedObject.targetMap && (
+                    <label className="editor-field">
+                      Destination exit
+                      <select
+                        value={
+                          portalTargetExitIndex >= 0
+                            ? String(portalTargetExitIndex)
+                            : ""
+                        }
+                        onChange={(e) => {
+                          const exit =
+                            portalTargetExits[Number(e.target.value)];
+                          if (!exit) {
+                            updateSelectedObject({
+                              targetX: undefined,
+                              targetY: undefined,
+                            });
+                            return;
+                          }
+                          updateSelectedObject({
+                            targetX: Math.floor(exit.x / TILE) * TILE,
+                            targetY: Math.floor(exit.y / TILE) * TILE,
+                          });
+                        }}
+                      >
+                        <option value="">— select an exit —</option>
+                        {portalTargetExits.map((exit, index) => (
+                          <option key={index} value={index}>
+                            {exit.name || "Exit"} @ (
+                            {Math.floor(exit.x / TILE)},
+                            {Math.floor(exit.y / TILE)})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {!selectedObject.targetMap && (
+                    <p className="editor-hint editor-hint-small">
+                      No portal set. This Exit keeps the old HERO_EXITS event
+                      for level scripts; pick a map to make it load a
+                      destination map and exit.
+                    </p>
+                  )}
+                  {selectedObject.targetMap && (
+                    <p className="editor-hint editor-hint-small">
+                      {portalTargetExits.length === 0
+                        ? `No Exit objects on ${selectedObject.targetMap} yet — place one there first.`
+                        : portalTargetExitIndex < 0
+                        ? "Pick the destination exit the hero should arrive on."
+                        : selectedObject.targetMap === map?.id
+                        ? "Teleports within this map. The hero can re-use the destination exit after stepping off it."
+                        : "Stepping on this exit loads the target map and places the hero on the destination exit."}
+                    </p>
+                  )}
+                </div>
+              )}
               <button onClick={deleteSelectedObject}>
                 Delete selected object
               </button>

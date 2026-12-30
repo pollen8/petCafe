@@ -1,3 +1,5 @@
+import { GENERATED_TILESETS } from "./levels/generatedTilesets";
+
 export type ResourceState = { image: HTMLImageElement; isLoaded: boolean };
 class Resources {
   private toLoad: Record<string, string> = {};
@@ -30,6 +32,12 @@ class Resources {
       frame: "/frame.png",
       stone: "/stone.png",
     };
+
+    for (const tileset of GENERATED_TILESETS) {
+      if (!this.toLoad[tileset.source]) {
+        this.toLoad[tileset.source] = tileset.image;
+      }
+    }
 
     Object.keys(this.toLoad).forEach((key) => {
       const image = new Image();

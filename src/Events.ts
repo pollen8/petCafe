@@ -7,8 +7,10 @@ export type EventName =
   | "HERO_POSITION"
   | "HERO_PICKS_UP_ITEM"
   | "HERO_EXITS"
+  | "HERO_PORTAL"
   | "CHANGE_LEVEL"
-  | "CAMERA_VIEWPORT";
+  | "CAMERA_VIEWPORT"
+  | "INTERACT";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type CallBackFunction = (argg?: any) => void;

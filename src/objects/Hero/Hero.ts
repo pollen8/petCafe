@@ -71,7 +71,15 @@ export class Hero extends GameObject {
     });
   }
 
+  public get facing() {
+    return this.heroFacing;
+  }
+
   step(delta: number, root: Main) {
+    if (root.dialogue) {
+      this.playStandAnimation();
+      return;
+    }
     if (this.itemPickupTime > 0) {
       this.workOnItemPickup(delta);
       return;
@@ -81,6 +89,17 @@ export class Hero extends GameObject {
     if (hasArrived) {
       this.tryMove(root);
     }
+    this.tryEmitPosition();
+  }
+
+  teleport(x: number, y: number) {
+    this.position.x = x;
+    this.position.y = y;
+    this.destinationPosition.x = x;
+    this.destinationPosition.y = y;
+    this.lastX = Number.NaN;
+    this.lastY = Number.NaN;
+    this.itemPickupTime = 0;
     this.tryEmitPosition();
   }
 
