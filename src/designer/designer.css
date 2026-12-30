@@ -461,3 +461,112 @@
   background: #3a3f4b;
   flex-shrink: 0;
 }
+
+.designer-color-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.designer-color-wheel-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 190px;
+  aspect-ratio: 1;
+  margin: 0 auto;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #3b4250, 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+
+.designer-color-wheel {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.designer-color-wheel-marker {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.8),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.35);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.designer-hsl-sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.designer-hsl-row {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) 34px;
+  align-items: center;
+  gap: 7px;
+}
+
+.designer-hsl-label {
+  font-size: 10px;
+  font-weight: 700;
+  color: #9aa3b5;
+  text-align: center;
+}
+
+.designer-hsl-value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  color: #b8c0cf;
+  text-align: right;
+}
+
+.designer-root input.designer-hsl-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 12px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #343945;
+  border-radius: 6px;
+  cursor: pointer;
+  outline-offset: 2px;
+}
+
+.designer-root input.designer-hsl-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid #1b1d22;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.8),
+    0 2px 5px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+}
+
+.designer-root input.designer-hsl-slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid #1b1d22;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.8),
+    0 2px 5px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+}
+
+.designer-root input.designer-hsl-slider::-moz-range-track {
+  background: transparent;
+  border: none;
+}

@@ -11,6 +11,7 @@ import {
   type Palette,
 } from "./api";
 import "./designer.css";
+import { ColorPicker } from "./ColorPicker";
 import { AppBrand } from "../ui/AppBrand";
 import { FileMenu } from "../ui/FileMenu";
 import { Modal } from "../ui/Modal";
@@ -1567,13 +1568,11 @@ export function Designer() {
                 </span>
                 <span className="designer-muted">Foreground</span>
               </div>
-              <input
-                type="color"
-                value={activeColor}
-                onChange={(e) => setActiveColor(e.target.value.toLowerCase())}
-                aria-label="Active color"
-              />
             </div>
+            <ColorPicker
+              color={activeColor}
+              onChange={(nextColor) => setActiveColor(nextColor)}
+            />
             <p className="designer-muted designer-palette-hint">
               Right-click draws with transparency (erase).
             </p>
