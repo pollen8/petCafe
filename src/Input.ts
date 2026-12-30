@@ -2,6 +2,16 @@ import { events } from "./Events";
 
 type InputDirection = "up" | "down" | "left" | "right";
 
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  return (
+    target.tagName === "INPUT" ||
+    target.tagName === "TEXTAREA" ||
+    target.tagName === "SELECT"
+  );
+}
+
 export class Input {
   private heldKeys: InputDirection[] = [];
 
@@ -32,6 +42,7 @@ export class Input {
   }
 
   private handleKeyDown = (e: KeyboardEvent) => {
+    if (isTypingTarget(e.target)) return;
     if (e.code === "Space") {
       e.preventDefault();
       if (!e.repeat) events.emit("INTERACT");
@@ -46,7 +57,7 @@ export class Input {
   private handleKeyUp = (e: KeyboardEvent) => {
     const direction = this.getDirection(e.code);
     if (!direction) return;
-    e.preventDefault();
+    if (!isTypingTarget(e.target)) e.preventDefault();
     this.onArrowReleased(direction);
   };
 

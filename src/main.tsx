@@ -1,7 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import "./index.css";
-import Game from "./Game";
 
 const root = ReactDOM.createRoot(document.getElementById("root")!);
 
@@ -25,9 +24,11 @@ if (import.meta.env.DEV && window.location.pathname.startsWith("/designer")) {
     );
   });
 } else {
-  root.render(
-    <React.StrictMode>
-      <Game />
-    </React.StrictMode>
-  );
+  import("./Game").then(({ default: Game }) => {
+    root.render(
+      <React.StrictMode>
+        <Game />
+      </React.StrictMode>
+    );
+  });
 }
