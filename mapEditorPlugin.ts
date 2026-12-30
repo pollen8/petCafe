@@ -61,6 +61,18 @@ export function serializeMap(map: Map, file: string): string {
         map.collision.map(([x, y]) => `    [${x}, ${y}],`).join("\n") +
         "\n  ]";
 
+  const hasTerrain =
+    map.terrain !== undefined &&
+    Object.values(map.terrain).some(
+      (record) => record && Object.keys(record).length > 0
+    );
+  const terrain = hasTerrain
+    ? `\n  terrain: ${indent(
+        JSON.stringify(map.terrain, null, 2),
+        2
+      ).trimStart()},`
+    : "";
+
   const layers = map.layers;
   return `// Edited with the in-app map editor
 import type { Map } from "${typesImport}";
@@ -77,7 +89,7 @@ export const map: Map = {
     foreground: ${formatNumberArray(layers.foreground)},
     objects: ${indent(JSON.stringify(layers.objects, null, 2), 4).trimStart()},
   },
-  collision: ${collision},
+  collision: ${collision},${terrain}
   tilesets: ${indent(JSON.stringify(map.tilesets, null, 2), 2).trimStart()},
 };
 `;
@@ -150,6 +162,32 @@ function isValidMap(data: unknown): data is Map {
   if (!Array.isArray(m.layers.objects)) return false;
   if (!Array.isArray(m.collision)) return false;
   if (!Array.isArray(m.tilesets)) return false;
+  if (m.terrain !== undefined) {
+    if (
+      !m.terrain ||
+      typeof m.terrain !== "object" ||
+      Array.isArray(m.terrain)
+    ) {
+      return false;
+    }
+    for (const [layerName, record] of Object.entries(m.terrain)) {
+      if (
+        !["background", "backgroundDecoration", "foreground"].includes(
+          layerName
+        )
+      ) {
+        return false;
+      }
+      if (!record || typeof record !== "object" || Array.isArray(record)) {
+        return false;
+      }
+      for (const [key, value] of Object.entries(
+        record as Record<string, unknown>
+      )) {
+        if (!/^\d+,\d+$/.test(key) || typeof value !== "string") return false;
+      }
+    }
+  }
   return true;
 }
 

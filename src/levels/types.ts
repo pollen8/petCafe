@@ -24,6 +24,13 @@ export type MapTileset = {
   columns: number;
 };
 
+export type TerrainData = Partial<
+  Record<
+    "background" | "backgroundDecoration" | "foreground",
+    Record<string, string>
+  >
+>;
+
 export type Map = {
   id: string;
   width: number;
@@ -37,4 +44,10 @@ export type Map = {
   /** Must be sorted by descending firstgid (LevelLayer relies on this) */
   tilesets: MapTileset[];
   collision: [number, number][];
+  /**
+   * Editor-only brush terrain memory, keyed by layer and "x,y" cell.
+   * The game runtime ignores this; it lets the terrain brush keep updating
+   * edge/corner tiles after a map is saved and reopened.
+   */
+  terrain?: TerrainData;
 };

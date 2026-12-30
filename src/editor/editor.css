@@ -235,3 +235,168 @@
   margin: auto;
   font-size: 14px;
 }
+
+.editor-brush-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 8px;
+}
+
+.editor-brush-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  text-align: left;
+  line-height: 1.25;
+}
+
+.editor-brush-item small {
+  color: #8f98ab;
+  font-size: 10px;
+}
+
+.editor-brush-detail {
+  border-top: 1px solid #303541;
+  padding-top: 8px;
+}
+
+.editor-brush-grid {
+  display: grid;
+  gap: 3px;
+  margin: 6px 0;
+}
+
+.editor-brush-grid.cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.editor-brush-grid.cols-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.editor-brush-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 46px;
+  padding: 2px;
+  background: #171a20;
+  border: 1px solid #333947;
+  border-radius: 3px;
+  color: #9aa3b5;
+  cursor: pointer;
+}
+
+.editor-brush-cell:hover {
+  border-color: #5b6b8a;
+}
+
+.editor-brush-cell.active {
+  border-color: #e5a84b;
+  box-shadow: 0 0 0 1px #e5a84b inset;
+}
+
+.editor-brush-cell-pattern {
+  cursor: default;
+}
+
+.editor-brush-cell-tile,
+.editor-brush-cell-empty {
+  display: block;
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
+  background-repeat: no-repeat;
+}
+
+.editor-brush-cell-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #4b5364;
+  font-size: 16px;
+}
+
+.editor-brush-cell em {
+  font-style: normal;
+  font-size: 9px;
+  line-height: 1.1;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.editor-brush-edit {
+  margin-top: 6px;
+  border-top: 1px solid #303541;
+  padding-top: 6px;
+}
+
+.editor-brush-edit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  margin-bottom: 5px;
+}
+
+.editor-brush-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  max-height: 190px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.editor-brush-swatch {
+  width: 36px;
+  height: 36px;
+  padding: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #171a20;
+  border: 1px solid #333947;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.editor-brush-swatch:hover {
+  border-color: #5b6b8a;
+}
+
+.editor-brush-swatch.active {
+  border-color: #e5a84b;
+  box-shadow: 0 0 0 1px #e5a84b inset;
+}
+
+.editor-brush-swatch span {
+  display: block;
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
+  background-repeat: no-repeat;
+}
+
+.editor-brush-actions {
+  margin-top: 6px;
+}
+
+.editor-brush-new {
+  margin-top: 10px;
+  border-top: 1px solid #303541;
+  padding-top: 8px;
+}
+
+.editor-hint-small {
+  font-size: 10px;
+  color: #7d8799;
+}
