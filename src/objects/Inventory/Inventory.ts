@@ -6,8 +6,8 @@ import { Button } from "./Button";
 import { InventoryItem } from "./InventoryItem";
 
 export class Inventory extends GameObject {
-	private items: { id: number; resource: ResourceState }[] = [
-		// { id: 0, resource: resoures.images.rod },
+	private items: { id: number; resource: ResourceState; count: number }[] = [
+		// { id: 0, resource: resoures.images.rod, count: 1 },
 	];
 	private nextId = 0;
 	constructor() {
@@ -25,12 +25,32 @@ export class Inventory extends GameObject {
 		events.on(
 			"HERO_PICKS_UP_ITEM",
 			this,
-			(data: { image: ResourceState; position: Vector2 }) => {
-				this.nextId++;
-
-				this.items.push({ id: this.nextId, resource: data.image });
+			(data: { image: ResourceState; position: Vector2; name?: string }) => {
+				const key = this.resourceKey(data.image, data.name);
+				const existing = this.items.find(
+					(item) =>
+						this.resourceKey(item.resource) === key,
+				);
+				if (existing) {
+					existing.count += 1;
+				} else {
+					this.nextId++;
+					this.items.push({
+						id: this.nextId,
+						resource: data.image,
+						count: 1,
+					});
+				}
 				this.renderInventory();
 			},
+		);
+	}
+	resourceKey(resource: ResourceState, fallbackName?: string) {
+		return (
+			resource.image.src ||
+			resource.image.currentSrc ||
+			fallbackName ||
+			"unknown"
 		);
 	}
 	renderInventory() {
@@ -41,6 +61,7 @@ export class Inventory extends GameObject {
 			const sprite = new InventoryItem({
 				resource: item.resource,
 				position: new Vector2(index * 12, 0),
+				count: item.count,
 			});
 			this.addChild(sprite);
 		});
