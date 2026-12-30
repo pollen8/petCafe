@@ -208,8 +208,9 @@ export const PRESET_BRUSHES: BrushDef[] = [
     id: "grass-patch-16",
     label: "Grass patch (4×4)",
     tileset: "grass",
-    // Masks: N=1,E=2,S=4,W=8 connected neighbours. Covers L-shape ends/caps.
-    cells: [4, 7, 3, 6, 1, 4, 0, 3, 5, 8, 4, 7, 2, 5, 1, 4],
+    // Masks: N=1,E=2,S=4,W=8 connected neighbours. Uses the expanded grass
+    // tileset rows for isolated cells, 3-exposed-side caps and corridors.
+    cells: [9, 10, 11, 6, 12, 14, 0, 3, 13, 8, 15, 7, 2, 5, 1, 4],
     builtin: true,
   },
   {

@@ -54,8 +54,10 @@ export const TILESETS: TilesetDef[] = [
     image: "/tiles/grass.png",
     tilewidth: 16,
     tileheight: 16,
+    // Rows 0-2: original 3x3 edge/corner set. Rows 3-5: isolated,
+    // 3-exposed-side caps and opposite-side corridors for the 4x4 mask brush.
     columns: 3,
-    rows: 3,
+    rows: 6,
   },
   {
     source: "dirt_path",
