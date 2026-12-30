@@ -12,6 +12,12 @@ export type MapObject = {
   variant?: string;
   /** Resource key in Resources.ts (generic Pickup) */
   resource?: string;
+  /** Exit portal destination: id of the map to load */
+  targetMap?: string;
+  /** Exit portal destination: cell-snapped x position (px) on target map */
+  targetX?: number;
+  /** Exit portal destination: cell-snapped y position (px) on target map */
+  targetY?: number;
 };
 
 export type MapTileset = {

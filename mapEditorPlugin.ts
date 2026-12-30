@@ -10,6 +10,10 @@ const GENERATED_TILESETS_FILE = path.resolve(
   process.cwd(),
   "src/levels/generatedTilesets.ts"
 );
+const MAP_REGISTRY_FILE = path.resolve(
+  process.cwd(),
+  "src/levels/mapRegistry.ts"
+);
 const GENERATED_TILES_DIR = path.resolve(
   process.cwd(),
   "public/tiles/generated"
@@ -389,6 +393,8 @@ export function mapEditorPlugin(): Plugin {
             fs.mkdirSync(path.dirname(absPath), { recursive: true });
             fs.writeFileSync(absPath, serializeMap(body.map, file), "utf-8");
             invalidateMap(server, absPath);
+            // New map files must be picked up by the runtime's lazy glob.
+            invalidateMap(server, MAP_REGISTRY_FILE);
             sendJson(res, 200, { ok: true, file });
             return;
           }

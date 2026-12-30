@@ -1036,6 +1036,42 @@ export function Editor() {
     map && selectedObjectIndex !== null
       ? map.layers.objects[selectedObjectIndex] ?? null
       : null;
+  const portalMaps = (() => {
+    const byId = new Map<
+      string,
+      { id: string; file: string; map: Map }
+    >();
+    for (const entry of maps) {
+      byId.set(entry.id, { id: entry.id, file: entry.file, map: entry.map });
+    }
+    if (map) {
+      byId.set(map.id, { id: map.id, file: filePath || "(current)", map });
+    }
+    return Array.from(byId.values()).sort((a, b) => a.id.localeCompare(b.id));
+  })();
+  const portalTargetMap =
+    selectedObject?.type === "Exit" && selectedObject.targetMap
+      ? portalMaps.find((entry) => entry.id === selectedObject.targetMap)
+      : undefined;
+  const portalTargetExits =
+    portalTargetMap?.map.layers.objects.filter((o) => o.type === "Exit") ?? [];
+  const portalTargetExitIndex =
+    selectedObject?.type === "Exit"
+      ? portalTargetExits.findIndex((exit) => {
+          if (
+            typeof selectedObject.targetX !== "number" ||
+            typeof selectedObject.targetY !== "number"
+          ) {
+            return false;
+          }
+          return (
+            Math.floor(exit.x / TILE) ===
+              Math.floor(selectedObject.targetX / TILE) &&
+            Math.floor(exit.y / TILE) ===
+              Math.floor(selectedObject.targetY / TILE)
+          );
+        })
+      : -1;
 
   return (
     <div className="editor-root">
@@ -1704,7 +1740,7 @@ export function Editor() {
             </section>
           )}
 
-          {selectedObject && tool === "select" && (
+          {selectedObject && (tool === "select" || tool === "object") && (
             <section>
               <h4>Selected object</h4>
               <label className="editor-field">
@@ -1765,6 +1801,94 @@ export function Editor() {
                 {selectedObject.variant ? ` (${selectedObject.variant})` : ""}
                 {selectedObject.resource ? ` (${selectedObject.resource})` : ""}
               </p>
+              {selectedObject.type === "Exit" && (
+                <div className="editor-portal-config">
+                  <h4>Portal destination</h4>
+                  <label className="editor-field">
+                    Target map
+                    <select
+                      value={selectedObject.targetMap ?? ""}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        updateSelectedObject({
+                          targetMap: value || undefined,
+                          targetX: undefined,
+                          targetY: undefined,
+                        });
+                      }}
+                    >
+                      <option value="">None (no portal)</option>
+                      {selectedObject.targetMap && !portalTargetMap && (
+                        <option value={selectedObject.targetMap}>
+                          {selectedObject.targetMap} (missing map)
+                        </option>
+                      )}
+                      {portalMaps.map((entry) => (
+                        <option key={entry.id} value={entry.id}>
+                          {entry.id}
+                          {entry.id === map?.id
+                            ? " (current map)"
+                            : ` (${entry.file})`}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {selectedObject.targetMap && (
+                    <label className="editor-field">
+                      Destination exit
+                      <select
+                        value={
+                          portalTargetExitIndex >= 0
+                            ? String(portalTargetExitIndex)
+                            : ""
+                        }
+                        onChange={(e) => {
+                          const exit =
+                            portalTargetExits[Number(e.target.value)];
+                          if (!exit) {
+                            updateSelectedObject({
+                              targetX: undefined,
+                              targetY: undefined,
+                            });
+                            return;
+                          }
+                          updateSelectedObject({
+                            targetX: Math.floor(exit.x / TILE) * TILE,
+                            targetY: Math.floor(exit.y / TILE) * TILE,
+                          });
+                        }}
+                      >
+                        <option value="">— select an exit —</option>
+                        {portalTargetExits.map((exit, index) => (
+                          <option key={index} value={index}>
+                            {exit.name || "Exit"} @ (
+                            {Math.floor(exit.x / TILE)},
+                            {Math.floor(exit.y / TILE)})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {!selectedObject.targetMap && (
+                    <p className="editor-hint editor-hint-small">
+                      No portal set. This Exit keeps the old HERO_EXITS event
+                      for level scripts; pick a map to make it load a
+                      destination map and exit.
+                    </p>
+                  )}
+                  {selectedObject.targetMap && (
+                    <p className="editor-hint editor-hint-small">
+                      {portalTargetExits.length === 0
+                        ? `No Exit objects on ${selectedObject.targetMap} yet — place one there first.`
+                        : portalTargetExitIndex < 0
+                        ? "Pick the destination exit the hero should arrive on."
+                        : selectedObject.targetMap === map?.id
+                        ? "Teleports within this map. The hero can re-use the destination exit after stepping off it."
+                        : "Stepping on this exit loads the target map and places the hero on the destination exit."}
+                    </p>
+                  )}
+                </div>
+              )}
               <button onClick={deleteSelectedObject}>
                 Delete selected object
               </button>

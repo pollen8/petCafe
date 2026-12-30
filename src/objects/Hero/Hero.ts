@@ -84,6 +84,17 @@ export class Hero extends GameObject {
     this.tryEmitPosition();
   }
 
+  teleport(x: number, y: number) {
+    this.position.x = x;
+    this.position.y = y;
+    this.destinationPosition.x = x;
+    this.destinationPosition.y = y;
+    this.lastX = Number.NaN;
+    this.lastY = Number.NaN;
+    this.itemPickupTime = 0;
+    this.tryEmitPosition();
+  }
+
   tryEmitPosition() {
     if (this.lastX === this.position.x && this.lastY === this.position.y) {
       return;

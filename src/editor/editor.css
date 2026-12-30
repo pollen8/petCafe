@@ -551,3 +551,13 @@
   color: #ff8f8f;
   font-size: 11px;
 }
+
+.editor-portal-config {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #2a2f3a;
+}
+
+.editor-portal-config h4 {
+  margin: 0 0 6px;
+}
