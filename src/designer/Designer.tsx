@@ -14,7 +14,15 @@ import "./designer.css";
 import { FileMenu } from "../ui/FileMenu";
 import { Modal } from "../ui/Modal";
 
-type Tool = "brush" | "eraser" | "fill" | "pick" | "line" | "rect";
+type Tool =
+  | "brush"
+  | "eraser"
+  | "fill"
+  | "pick"
+  | "line"
+  | "rect"
+  | "marquee";
+type MarqueeShape = "square" | "circle" | "oval";
 type DesignerDialog =
   | { kind: "new" }
   | { kind: "open"; name: string }
@@ -31,8 +39,45 @@ type StrokeState = {
   lastY: number;
   size: number;
 };
+type MarqueeMask = {
+  shape: MarqueeShape;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  mask: Uint8Array;
+};
+type MarqueeContentPixel = {
+  dx: number;
+  dy: number;
+  color: string;
+};
+type FloatingSelection = MarqueeMask & {
+  base: Pixels;
+  content: MarqueeContentPixel[];
+};
+type MarqueeDrag =
+  | {
+      kind: "select";
+      shape: MarqueeShape;
+      startX: number;
+      startY: number;
+    }
+  | {
+      kind: "move";
+      startX: number;
+      startY: number;
+      originX: number;
+      originY: number;
+      pushedUndo: boolean;
+    };
 
 const BRUSH_SIZES = [1, 2, 3, 4, 6, 8];
+const MARQUEE_SHAPES: { id: MarqueeShape; label: string }[] = [
+  { id: "square", label: "Square" },
+  { id: "circle", label: "Circle" },
+  { id: "oval", label: "Oval" },
+];
 const ZOOM_STEPS = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32];
 const TOOL_DEFS: { id: Tool; label: string; shortcut: string; glyph: string }[] =
   [
@@ -42,6 +87,7 @@ const TOOL_DEFS: { id: Tool; label: string; shortcut: string; glyph: string }[] 
     { id: "pick", label: "Pick", shortcut: "I", glyph: "◉" },
     { id: "line", label: "Line", shortcut: "L", glyph: "╱" },
     { id: "rect", label: "Rect", shortcut: "R", glyph: "▭" },
+    { id: "marquee", label: "Marquee", shortcut: "M", glyph: "⬚" },
   ];
 
 function errorMessage(err: unknown): string {
@@ -113,7 +159,8 @@ function renderArtCanvas(
   height: number,
   pixels: Pixels,
   zoom: number,
-  showGrid: boolean
+  showGrid: boolean,
+  marqueeOverlay: MarqueeMask | null
 ) {
   canvas.width = width * zoom;
   canvas.height = height * zoom;
@@ -137,6 +184,9 @@ function renderArtCanvas(
     for (let y = 1; y < height; y++) {
       ctx.fillRect(0, y * zoom, canvas.width, 1);
     }
+  }
+  if (marqueeOverlay) {
+    drawMarqueeOutline(ctx, marqueeOverlay, zoom);
   }
 }
 
@@ -226,6 +276,132 @@ function applyRect(
   return next;
 }
 
+function buildMarqueeMask(
+  shape: MarqueeShape,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  canvasWidth: number,
+  canvasHeight: number
+): MarqueeMask | null {
+  let endX = x1;
+  let endY = y1;
+  if (shape === "circle") {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const size = Math.max(Math.abs(dx), Math.abs(dy)) + 1;
+    const stepX = dx < 0 ? -1 : 1;
+    const stepY = dy < 0 ? -1 : 1;
+    endX = x0 + stepX * (size - 1);
+    endY = y0 + stepY * (size - 1);
+  }
+  const fullX = Math.min(x0, endX);
+  const fullY = Math.min(y0, endY);
+  const fullW = Math.abs(endX - x0) + 1;
+  const fullH = Math.abs(endY - y0) + 1;
+  const x = Math.max(0, fullX);
+  const y = Math.max(0, fullY);
+  const x2 = Math.min(canvasWidth - 1, fullX + fullW - 1);
+  const y2 = Math.min(canvasHeight - 1, fullY + fullH - 1);
+  if (x > x2 || y > y2) return null;
+  const w = x2 - x + 1;
+  const h = y2 - y + 1;
+  const mask = new Uint8Array(w * h);
+  for (let ly = 0; ly < h; ly++) {
+    for (let lx = 0; lx < w; lx++) {
+      let selected = true;
+      if (shape === "circle" || shape === "oval") {
+        const localX = x + lx - fullX;
+        const localY = y + ly - fullY;
+        const nx = fullW <= 1 ? 0 : ((localX + 0.5) / fullW) * 2 - 1;
+        const ny = fullH <= 1 ? 0 : ((localY + 0.5) / fullH) * 2 - 1;
+        selected = nx * nx + ny * ny <= 1;
+      }
+      mask[ly * w + lx] = selected ? 1 : 0;
+    }
+  }
+  return { shape, x, y, w, h, mask };
+}
+
+function selectionContainsCell(
+  selection: MarqueeMask,
+  x: number,
+  y: number
+): boolean {
+  const lx = x - selection.x;
+  const ly = y - selection.y;
+  if (lx < 0 || ly < 0 || lx >= selection.w || ly >= selection.h) {
+    return false;
+  }
+  return selection.mask[ly * selection.w + lx] === 1;
+}
+
+function compositeMarqueeSelection(
+  selection: FloatingSelection,
+  canvasWidth: number,
+  canvasHeight: number
+): Pixels {
+  const next = selection.base.slice();
+  for (const pixel of selection.content) {
+    const x = selection.x + pixel.dx;
+    const y = selection.y + pixel.dy;
+    if (x < 0 || y < 0 || x >= canvasWidth || y >= canvasHeight) continue;
+    next[y * canvasWidth + x] = pixel.color;
+  }
+  return next;
+}
+
+function drawMarqueeOutline(
+  ctx: CanvasRenderingContext2D,
+  selection: MarqueeMask,
+  zoom: number
+) {
+  ctx.save();
+  ctx.beginPath();
+  for (let ly = 0; ly < selection.h; ly++) {
+    for (let lx = 0; lx < selection.w; lx++) {
+      if (!selection.mask[ly * selection.w + lx]) continue;
+      const px = (selection.x + lx) * zoom;
+      const py = (selection.y + ly) * zoom;
+      const left =
+        lx === 0 || !selection.mask[ly * selection.w + lx - 1];
+      const right =
+        lx === selection.w - 1 ||
+        !selection.mask[ly * selection.w + lx + 1];
+      const top =
+        ly === 0 || !selection.mask[(ly - 1) * selection.w + lx];
+      const bottom =
+        ly === selection.h - 1 ||
+        !selection.mask[(ly + 1) * selection.w + lx];
+      if (left) {
+        ctx.moveTo(px, py);
+        ctx.lineTo(px, py + zoom);
+      }
+      if (right) {
+        ctx.moveTo(px + zoom, py);
+        ctx.lineTo(px + zoom, py + zoom);
+      }
+      if (top) {
+        ctx.moveTo(px, py);
+        ctx.lineTo(px + zoom, py);
+      }
+      if (bottom) {
+        ctx.moveTo(px, py + zoom);
+        ctx.lineTo(px + zoom, py + zoom);
+      }
+    }
+  }
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgba(0, 0, 0, 0.75)";
+  ctx.stroke();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = "#ffffff";
+  ctx.setLineDash([4, 4]);
+  ctx.stroke();
+  ctx.restore();
+}
+
 function floodFill(
   pixels: Pixels,
   width: number,
@@ -283,6 +459,11 @@ export function Designer() {
   const [hoverCell, setHoverCell] = useState<{ x: number; y: number } | null>(
     null
   );
+  const [marqueeShape, setMarqueeShape] = useState<MarqueeShape>("square");
+  const [selection, setSelection] = useState<FloatingSelection | null>(null);
+  const [previewSelection, setPreviewSelection] = useState<MarqueeMask | null>(
+    null
+  );
   const [, setHistoryVersion] = useState(0);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -290,6 +471,9 @@ export function Designer() {
   const undoStackRef = useRef<Pixels[]>([]);
   const redoStackRef = useRef<Pixels[]>([]);
   const strokeRef = useRef<StrokeState | null>(null);
+  const selectionRef = useRef<FloatingSelection | null>(null);
+  const previewSelectionRef = useRef<MarqueeMask | null>(null);
+  const marqueeDragRef = useRef<MarqueeDrag | null>(null);
 
   const activePalette =
     palettes.find((p) => p.id === activePaletteId) ?? palettes[0] ?? null;
@@ -301,9 +485,35 @@ export function Designer() {
       height,
       pixels,
       zoom,
-      showGrid
+      showGrid,
+      previewSelection ?? selection
     );
-  }, [pixels, width, height, zoom, showGrid]);
+  }, [pixels, width, height, zoom, showGrid, previewSelection, selection]);
+
+  function setActiveSelection(next: FloatingSelection | null) {
+    selectionRef.current = next;
+    setSelection(next);
+  }
+
+  function setMarqueePreview(next: MarqueeMask | null) {
+    previewSelectionRef.current = next;
+    setPreviewSelection(next);
+  }
+
+  function clearMarqueeSelection() {
+    setActiveSelection(null);
+    setMarqueePreview(null);
+    marqueeDragRef.current = null;
+  }
+
+  useEffect(() => {
+    if (tool === "marquee") return;
+    selectionRef.current = null;
+    setSelection(null);
+    previewSelectionRef.current = null;
+    setPreviewSelection(null);
+    marqueeDragRef.current = null;
+  }, [tool]);
 
   useEffect(() => {
     let cancelled = false;
@@ -333,6 +543,13 @@ export function Designer() {
   }, []);
 
   useEffect(() => {
+    function clearSelectionNow() {
+      selectionRef.current = null;
+      setSelection(null);
+      previewSelectionRef.current = null;
+      setPreviewSelection(null);
+      marqueeDragRef.current = null;
+    }
     function handleKeyDown(e: KeyboardEvent) {
       const target = e.target as HTMLElement | null;
       if (
@@ -349,6 +566,7 @@ export function Designer() {
         if (e.shiftKey) {
           const next = redoStackRef.current.pop();
           if (!next) return;
+          clearSelectionNow();
           undoStackRef.current.push(pixelsRef.current);
           pixelsRef.current = next;
           setPixels(next);
@@ -357,6 +575,7 @@ export function Designer() {
         } else {
           const prev = undoStackRef.current.pop();
           if (!prev) return;
+          clearSelectionNow();
           redoStackRef.current.push(pixelsRef.current);
           pixelsRef.current = prev;
           setPixels(prev);
@@ -369,11 +588,24 @@ export function Designer() {
         e.preventDefault();
         const next = redoStackRef.current.pop();
         if (!next) return;
+        clearSelectionNow();
         undoStackRef.current.push(pixelsRef.current);
         pixelsRef.current = next;
         setPixels(next);
         setDirty(true);
         setHistoryVersion((v) => v + 1);
+        return;
+      }
+      if (e.code === "Escape") {
+        if (
+          selectionRef.current ||
+          previewSelectionRef.current ||
+          marqueeDragRef.current
+        ) {
+          e.preventDefault();
+          clearSelectionNow();
+          setStatus("Selection cleared");
+        }
         return;
       }
       if (mod || e.altKey) return;
@@ -384,11 +616,17 @@ export function Designer() {
         KeyI: "pick",
         KeyL: "line",
         KeyR: "rect",
+        KeyM: "marquee",
       };
       const shortcutTool = toolForCode[e.code];
       if (shortcutTool) {
         e.preventDefault();
         setTool(shortcutTool);
+        if (shortcutTool === "marquee") {
+          setStatus(
+            "Marquee: drag to select, then drag inside the selection to move"
+          );
+        }
         return;
       }
       if (e.code === "BracketLeft" || e.code === "BracketRight") {
@@ -424,6 +662,7 @@ export function Designer() {
   function handleUndo() {
     const prev = undoStackRef.current.pop();
     if (!prev) return;
+    clearMarqueeSelection();
     redoStackRef.current.push(pixelsRef.current);
     commitPixels(prev);
     setHistoryVersion((v) => v + 1);
@@ -432,30 +671,114 @@ export function Designer() {
   function handleRedo() {
     const next = redoStackRef.current.pop();
     if (!next) return;
+    clearMarqueeSelection();
     undoStackRef.current.push(pixelsRef.current);
     commitPixels(next);
     setHistoryVersion((v) => v + 1);
   }
 
   function resetHistory() {
+    clearMarqueeSelection();
     undoStackRef.current = [];
     redoStackRef.current = [];
     setHistoryVersion((v) => v + 1);
   }
 
-  function cellFromPointer(
+  function cellFromPointerRaw(
     e: ReactPointerEvent<HTMLCanvasElement>
   ): { x: number; y: number } | null {
     const rect = e.currentTarget.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return null;
     const x = Math.floor(((e.clientX - rect.left) / rect.width) * width);
     const y = Math.floor(((e.clientY - rect.top) / rect.height) * height);
-    if (x < 0 || y < 0 || x >= width || y >= height) return null;
     return { x, y };
+  }
+
+  function cellFromPointer(
+    e: ReactPointerEvent<HTMLCanvasElement>
+  ): { x: number; y: number } | null {
+    const raw = cellFromPointerRaw(e);
+    if (!raw) return null;
+    if (raw.x < 0 || raw.y < 0 || raw.x >= width || raw.y >= height) {
+      return null;
+    }
+    return raw;
+  }
+
+  function finalizeMarqueeSelection(mask: MarqueeMask) {
+    const base = pixelsRef.current.slice();
+    const content: MarqueeContentPixel[] = [];
+    for (let ly = 0; ly < mask.h; ly++) {
+      for (let lx = 0; lx < mask.w; lx++) {
+        if (!mask.mask[ly * mask.w + lx]) continue;
+        const x = mask.x + lx;
+        const y = mask.y + ly;
+        if (x < 0 || y < 0 || x >= width || y >= height) continue;
+        const index = y * width + x;
+        const color = base[index];
+        if (color) content.push({ dx: lx, dy: ly, color });
+        base[index] = null;
+      }
+    }
+    const nextSelection: FloatingSelection = { ...mask, base, content };
+    setActiveSelection(nextSelection);
+    const shapeLabel =
+      MARQUEE_SHAPES.find((shape) => shape.id === mask.shape)?.label ??
+      "Marquee";
+    setStatus(
+      `${shapeLabel} selected (${mask.w}×${mask.h}) — drag inside to move, Esc to deselect`
+    );
   }
 
   function handlePointerDown(e: ReactPointerEvent<HTMLCanvasElement>) {
     if (e.button !== 0 && e.button !== 2) return;
+    if (tool === "marquee") {
+      if (e.button === 2) {
+        clearMarqueeSelection();
+        return;
+      }
+      const raw = cellFromPointerRaw(e);
+      if (!raw) return;
+      e.preventDefault();
+      const existing = selectionRef.current;
+      if (existing && selectionContainsCell(existing, raw.x, raw.y)) {
+        marqueeDragRef.current = {
+          kind: "move",
+          startX: raw.x,
+          startY: raw.y,
+          originX: existing.x,
+          originY: existing.y,
+          pushedUndo: false,
+        };
+      } else {
+        if (existing) clearMarqueeSelection();
+        const cell = cellFromPointer(e);
+        if (!cell) return;
+        marqueeDragRef.current = {
+          kind: "select",
+          shape: marqueeShape,
+          startX: cell.x,
+          startY: cell.y,
+        };
+        const preview = buildMarqueeMask(
+          marqueeShape,
+          cell.x,
+          cell.y,
+          cell.x,
+          cell.y,
+          width,
+          height
+        );
+        setMarqueePreview(preview);
+      }
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Pointer capture isn't critical for selection to work.
+      }
+      return;
+    }
+
     const cell = cellFromPointer(e);
     if (!cell) return;
     e.preventDefault();
@@ -516,8 +839,46 @@ export function Designer() {
   }
 
   function handlePointerMove(e: ReactPointerEvent<HTMLCanvasElement>) {
+    const raw = cellFromPointerRaw(e);
     const cell = cellFromPointer(e);
     setHoverCell(cell);
+    const marqueeDrag = marqueeDragRef.current;
+    if (marqueeDrag) {
+      if (!raw) return;
+      if (marqueeDrag.kind === "select") {
+        const endX = Math.max(0, Math.min(width - 1, raw.x));
+        const endY = Math.max(0, Math.min(height - 1, raw.y));
+        setMarqueePreview(
+          buildMarqueeMask(
+            marqueeDrag.shape,
+            marqueeDrag.startX,
+            marqueeDrag.startY,
+            endX,
+            endY,
+            width,
+            height
+          )
+        );
+        return;
+      }
+      const sel = selectionRef.current;
+      if (!sel) return;
+      const dx = raw.x - marqueeDrag.startX;
+      const dy = raw.y - marqueeDrag.startY;
+      if (dx === 0 && dy === 0 && !marqueeDrag.pushedUndo) return;
+      if (!marqueeDrag.pushedUndo) {
+        pushUndo(pixelsRef.current);
+        marqueeDrag.pushedUndo = true;
+      }
+      const movedSelection: FloatingSelection = {
+        ...sel,
+        x: marqueeDrag.originX + dx,
+        y: marqueeDrag.originY + dy,
+      };
+      setActiveSelection(movedSelection);
+      commitPixels(compositeMarqueeSelection(movedSelection, width, height));
+      return;
+    }
     const stroke = strokeRef.current;
     if (!stroke || !cell) return;
     if (cell.x === stroke.lastX && cell.y === stroke.lastY) return;
@@ -566,6 +927,25 @@ export function Designer() {
   }
 
   function handlePointerUp(e: ReactPointerEvent<HTMLCanvasElement>) {
+    const marqueeDrag = marqueeDragRef.current;
+    if (marqueeDrag) {
+      marqueeDragRef.current = null;
+      if (marqueeDrag.kind === "select") {
+        const preview = previewSelectionRef.current;
+        setMarqueePreview(null);
+        if (preview) finalizeMarqueeSelection(preview);
+      } else {
+        setStatus(
+          "Selection moved — drag inside again to move it further, Esc to deselect"
+        );
+      }
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        // Pointer capture may already be released.
+      }
+      return;
+    }
     strokeRef.current = null;
     try {
       e.currentTarget.releasePointerCapture(e.pointerId);
@@ -1083,7 +1463,14 @@ export function Designer() {
               className={`designer-tool ${
                 tool === item.id ? "active" : ""
               }`}
-              onClick={() => setTool(item.id)}
+              onClick={() => {
+                setTool(item.id);
+                if (item.id === "marquee") {
+                  setStatus(
+                    "Marquee: drag to select, then drag inside the selection to move"
+                  );
+                }
+              }}
               title={`${item.label} (${item.shortcut})`}
             >
               <span className="designer-tool-glyph">{item.glyph}</span>
@@ -1092,21 +1479,44 @@ export function Designer() {
             </button>
           ))}
           <div className="designer-tool-sep" />
-          <div className="designer-sizes">
-            <span className="designer-side-label">Size</span>
-            {BRUSH_SIZES.map((size) => (
-              <button
-                key={size}
-                className={`designer-size-btn ${
-                  brushSize === size ? "active" : ""
-                }`}
-                onClick={() => setBrushSize(size)}
-                title={`Brush size ${size}`}
-              >
-                {size}
-              </button>
-            ))}
-          </div>
+          {tool === "marquee" ? (
+            <div className="designer-shapes">
+              <span className="designer-side-label">Shape</span>
+              {MARQUEE_SHAPES.map((shape) => (
+                <button
+                  key={shape.id}
+                  className={`designer-shape-btn ${
+                    marqueeShape === shape.id ? "active" : ""
+                  }`}
+                  onClick={() => {
+                    setMarqueeShape(shape.id);
+                    setStatus(
+                      `${shape.label} marquee — drag on the canvas to select`
+                    );
+                  }}
+                  title={`${shape.label} marquee`}
+                >
+                  {shape.label}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="designer-sizes">
+              <span className="designer-side-label">Size</span>
+              {BRUSH_SIZES.map((size) => (
+                <button
+                  key={size}
+                  className={`designer-size-btn ${
+                    brushSize === size ? "active" : ""
+                  }`}
+                  onClick={() => setBrushSize(size)}
+                  title={`Brush size ${size}`}
+                >
+                  {size}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="designer-history-buttons">
             <button
               onClick={handleUndo}
