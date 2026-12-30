@@ -6,12 +6,21 @@ import type { Vector2 } from "../../Vector2";
 import { Mouse } from "../../Mouse";
 import { Inventory } from "../Inventory/Inventory";
 import type { Level } from "../Level/Level";
+import { Hero } from "../Hero/Hero";
+import { NPC } from "../NPC/NPC";
+
+type DialogueState = {
+  speaker: string;
+  text: string;
+};
 
 export class Main extends GameObject {
   public input: Input;
   public level: Level | null = null;
   public camera: Camera;
+  public dialogue: DialogueState | null = null;
   private inventory: Inventory;
+  private uiTime = 0;
   constructor({ position }: { position: Vector2 }) {
     super({ position });
     this.level = null;
@@ -24,14 +33,69 @@ export class Main extends GameObject {
     events.on("CHANGE_LEVEL", this, (level: Level) => {
       this.setLevel(level);
     });
+    events.on("INTERACT", this, () => {
+      this.handleInteract();
+    });
   }
   setLevel(levelInstance: Level) {
+    this.dialogue = null;
     if (this.level) {
       this.level.destroy();
     }
     this.level = levelInstance;
     this.addChild(this.level);
     this.camera.setLevel(this.level);
+  }
+
+  step(delta: number) {
+    this.uiTime += delta;
+  }
+
+  private handleInteract() {
+    if (this.dialogue) {
+      this.dialogue = null;
+      return;
+    }
+    const hero = this.level?.getHero();
+    if (!hero) return;
+    const npc = this.findAdjacentNpc(hero);
+    if (!npc) return;
+    this.dialogue = {
+      speaker: npc.displayName,
+      text: npc.randomPhrase(),
+    };
+  }
+
+  private findAdjacentNpc(hero: Hero): NPC | undefined {
+    const level = this.level;
+    if (!level) return;
+    const heroX = Math.round(hero.position.x / 16);
+    const heroY = Math.round(hero.position.y / 16);
+    const npcs = level.children.filter(
+      (child): child is NPC => child instanceof NPC
+    );
+    const at = (nx: number, ny: number) =>
+      npcs.find(
+        (npc) =>
+          Math.round(npc.position.x / 16) === nx &&
+          Math.round(npc.position.y / 16) === ny
+      );
+    const facing = hero.facing;
+    const facingOffsets = {
+      up: [0, -1],
+      down: [0, 1],
+      left: [-1, 0],
+      right: [1, 0],
+    } as const;
+    const [fdx, fdy] = facingOffsets[facing];
+    const faced = at(heroX + fdx, heroY + fdy);
+    if (faced) return faced;
+    return (
+      at(heroX, heroY - 1) ??
+      at(heroX, heroY + 1) ??
+      at(heroX - 1, heroY) ??
+      at(heroX + 1, heroY)
+    );
   }
 
   // Draw everything offst by the curent camera position
@@ -54,5 +118,119 @@ export class Main extends GameObject {
       this.inventory.position.x,
       this.inventory.position.y
     );
+    if (this.dialogue) this.drawDialogue(ctx);
+  }
+
+  private drawDialogue(ctx: CanvasRenderingContext2D) {
+    const dialogue = this.dialogue;
+    if (!dialogue) return;
+    const boxX = 10;
+    const boxY = 100;
+    const boxW = 280;
+    const boxH = 68;
+
+    ctx.save();
+
+    // Drop shadow
+    ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+    ctx.fillRect(boxX + 3, boxY + 3, boxW, boxH);
+
+    // Outer dark edge
+    ctx.fillStyle = "#100e0b";
+    ctx.fillRect(boxX - 2, boxY - 2, boxW + 4, boxH + 4);
+
+    // Gold/cream frame
+    ctx.fillStyle = "#e6d6a4";
+    ctx.fillRect(boxX, boxY, boxW, boxH);
+
+    // Inner dark edge
+    ctx.fillStyle = "#1a140d";
+    ctx.fillRect(boxX + 2, boxY + 2, boxW - 4, boxH - 4);
+
+    // Classic deep-blue panel fill
+    const gradient = ctx.createLinearGradient(0, boxY, 0, boxY + boxH);
+    gradient.addColorStop(0, "#293a5c");
+    gradient.addColorStop(1, "#111a2c");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(boxX + 4, boxY + 4, boxW - 8, boxH - 8);
+
+    // Inner highlight line
+    ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
+    ctx.fillRect(boxX + 4, boxY + 4, boxW - 8, 1);
+    ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+    ctx.fillRect(boxX + 4, boxY + boxH - 5, boxW - 8, 1);
+
+    // Corner studs
+    ctx.fillStyle = "#e6d6a4";
+    const studs = [
+      [boxX + 1, boxY + 1],
+      [boxX + boxW - 4, boxY + 1],
+      [boxX + 1, boxY + boxH - 4],
+      [boxX + boxW - 4, boxY + boxH - 4],
+    ];
+    for (const [sx, sy] of studs) ctx.fillRect(sx, sy, 3, 3);
+
+    // Speaker name tab
+    ctx.font = "bold 9px monospace";
+    const nameWidth = ctx.measureText(dialogue.speaker).width;
+    const tabW = Math.max(42, Math.ceil(nameWidth) + 16);
+    const tabX = boxX + 8;
+    const tabY = boxY - 11;
+    const tabH = 15;
+    ctx.fillStyle = "#100e0b";
+    ctx.fillRect(tabX - 2, tabY - 2, tabW + 4, tabH + 4);
+    ctx.fillStyle = "#e6d6a4";
+    ctx.fillRect(tabX, tabY, tabW, tabH);
+    ctx.fillStyle = "#1a140d";
+    ctx.fillRect(tabX + 2, tabY + 2, tabW - 4, tabH - 4);
+    ctx.fillStyle = "#293a5c";
+    ctx.fillRect(tabX + 3, tabY + 3, tabW - 6, tabH - 6);
+    ctx.fillStyle = "#f6e8bc";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(dialogue.speaker, tabX + 8, tabY + tabH / 2 + 0.5);
+
+    // Wrapped dialogue text
+    ctx.font = "10px monospace";
+    ctx.fillStyle = "#faf3df";
+    ctx.textBaseline = "top";
+    const lines = this.wrapText(ctx, dialogue.text, boxW - 26);
+    const lineHeight = 12;
+    const startY = boxY + 15;
+    for (let i = 0; i < Math.min(lines.length, 4); i++) {
+      ctx.fillText(lines[i], boxX + 13, startY + i * lineHeight);
+    }
+
+    // Blinking continue prompt
+    ctx.font = "bold 8px monospace";
+    ctx.fillStyle = "#e6d6a4";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "bottom";
+    const prompt =
+      Math.floor(this.uiTime / 400) % 2 === 0 ? "SPACE ▼" : "SPACE";
+    ctx.fillText(prompt, boxX + boxW - 10, boxY + boxH - 7);
+
+    ctx.restore();
+  }
+
+  private wrapText(
+    ctx: CanvasRenderingContext2D,
+    text: string,
+    maxWidth: number
+  ): string[] {
+    const words = text.split(/\s+/);
+    const lines: string[] = [];
+    let current = "";
+    for (const word of words) {
+      const candidate = current ? `${current} ${word}` : word;
+      if (ctx.measureText(candidate).width > maxWidth && current) {
+        lines.push(current);
+        current = word;
+      } else {
+        current = candidate;
+      }
+    }
+    if (current) lines.push(current);
+    return lines;
   }
 }

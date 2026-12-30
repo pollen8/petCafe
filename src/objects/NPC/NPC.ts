@@ -44,6 +44,39 @@ const VARIANTS: Record<string, NpcVariant> = {
   },
 };
 
+const NPC_DIALOGUE: Record<string, { name: string; phrases: string[] }> = {
+  knight: {
+    name: "Knight",
+    phrases: [
+      "Halt, traveler. The forest roads are restless tonight.",
+      "Mind the old ruins beyond the ridge — they are not empty.",
+      "I have kept watch here for a hundred moons. Or was it three?",
+      "Even a small bunny can be a giant's equal. Stay sharp.",
+      "Bring me a sturdy blade and I will tell you where the cave lies.",
+    ],
+  },
+  bunny: {
+    name: "Bunny",
+    phrases: [
+      "*twitch* ...did you hear a carrot?",
+      "The burrow is cozy, but the meadow is calling!",
+      "Hop twice if you want to be friends!",
+      "*nibbles clover* ...you did not see that.",
+      "I saw something shiny near the water!",
+    ],
+  },
+  bobin: {
+    name: "Bobin",
+    phrases: [
+      "Bobin likes shiny things. Bobin also likes naps.",
+      "You walk quiet for a big two-legs.",
+      "The moss remembers every footstep. Be polite to it.",
+      "Trade you a secret for a snack?",
+      "Watch the corners of the world — that is where doors hide.",
+    ],
+  },
+};
+
 const makeLoopAnimation = (
   frameCount: number,
   frameDuration = 100
@@ -56,6 +89,8 @@ const makeLoopAnimation = (
 });
 
 export class NPC extends GameObject {
+  public readonly variant: string;
+
   constructor(x: number, y: number, variant = "knight") {
     super({
       position: new Vector2(x, y),
@@ -63,7 +98,8 @@ export class NPC extends GameObject {
 
     this.isSolid = true;
 
-    const config = VARIANTS[variant] ?? VARIANTS.knight;
+    this.variant = VARIANTS[variant] ? variant : "knight";
+    const config = VARIANTS[this.variant];
 
     const shadow = new Sprite({
       resource: resoures.images.shadow,
@@ -87,5 +123,15 @@ export class NPC extends GameObject {
 
     body.addChild(shadow);
     this.addChild(body);
+  }
+
+  get displayName(): string {
+    return NPC_DIALOGUE[this.variant]?.name ?? this.variant;
+  }
+
+  randomPhrase(): string {
+    const phrases =
+      NPC_DIALOGUE[this.variant]?.phrases ?? NPC_DIALOGUE.knight.phrases;
+    return phrases[Math.floor(Math.random() * phrases.length)];
   }
 }

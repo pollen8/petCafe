@@ -71,7 +71,15 @@ export class Hero extends GameObject {
     });
   }
 
+  public get facing() {
+    return this.heroFacing;
+  }
+
   step(delta: number, root: Main) {
+    if (root.dialogue) {
+      this.playStandAnimation();
+      return;
+    }
     if (this.itemPickupTime > 0) {
       this.workOnItemPickup(delta);
       return;
