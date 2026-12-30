@@ -561,3 +561,17 @@
 .editor-portal-config h4 {
   margin: 0 0 6px;
 }
+
+.editor-current-file {
+  padding: 3px 8px;
+  border: 1px solid #333947;
+  border-radius: 4px;
+  background: #171a20;
+  color: #b8c0cf;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  max-width: 240px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

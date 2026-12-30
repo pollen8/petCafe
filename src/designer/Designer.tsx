@@ -11,8 +11,14 @@ import {
   type Palette,
 } from "./api";
 import "./designer.css";
+import { FileMenu } from "../ui/FileMenu";
+import { Modal } from "../ui/Modal";
 
 type Tool = "brush" | "eraser" | "fill" | "pick" | "line" | "rect";
+type DesignerDialog =
+  | { kind: "new" }
+  | { kind: "open"; name: string }
+  | { kind: "saveAs"; name: string };
 type Pixels = (string | null)[];
 type StrokeState = {
   tool: Tool;
@@ -273,6 +279,7 @@ export function Designer() {
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState("Ready");
+  const [dialog, setDialog] = useState<DesignerDialog | null>(null);
   const [hoverCell, setHoverCell] = useState<{ x: number; y: number } | null>(
     null
   );
@@ -567,10 +574,10 @@ export function Designer() {
     }
   }
 
-  function handleNewArt() {
+  function handleNewArt(): boolean {
     const w = Math.max(1, Math.min(256, Math.round(newWidth)));
     const h = Math.max(1, Math.min(256, Math.round(newHeight)));
-    if (dirty && !window.confirm("Discard unsaved changes?")) return;
+    if (dirty && !window.confirm("Discard unsaved changes?")) return false;
     const next: Pixels = Array(w * h).fill(null);
     pixelsRef.current = next;
     setPixels(next);
@@ -583,18 +590,19 @@ export function Designer() {
     setDirty(false);
     resetHistory();
     setStatus(`New ${w}×${h} canvas`);
+    return true;
   }
 
-  async function handleSaveArt() {
-    const name = normalizeArtName(artName);
+  async function saveArtAs(nameInput: string): Promise<boolean> {
+    const name = normalizeArtName(nameInput);
     if (!name) {
       setStatus("Enter a file name first");
-      return;
+      return false;
     }
     const dataUrl = buildPngDataUrl(width, height, pixelsRef.current);
     if (!dataUrl) {
       setStatus("Could not encode PNG");
-      return;
+      return false;
     }
     setSaving(true);
     setStatus(`Saving ${name}.png…`);
@@ -606,20 +614,36 @@ export function Designer() {
       const list = await fetchArtList();
       setArtList(list);
       setStatus(`Saved ${item.file} (${item.width}×${item.height})`);
+      return true;
     } catch (err) {
       setStatus(`Save failed: ${errorMessage(err)}`);
+      return false;
     } finally {
       setSaving(false);
     }
   }
 
-  async function handleLoadArt() {
-    if (!loadName) return;
-    if (dirty && !window.confirm("Discard unsaved changes?")) return;
+  async function handleSaveArt() {
+    const name = normalizeArtName(artName);
+    if (!name || name === "untitled") {
+      setDialog({ kind: "saveAs", name: artName || "untitled" });
+      return;
+    }
+    await saveArtAs(name);
+  }
+
+  async function handleSaveAsConfirm(name: string) {
+    const saved = await saveArtAs(name);
+    if (saved) setDialog(null);
+  }
+
+  async function handleLoadArt(nameInput = loadName): Promise<boolean> {
+    if (!nameInput) return false;
+    if (dirty && !window.confirm("Discard unsaved changes?")) return false;
     setLoading(true);
-    setStatus(`Loading ${loadName}.png…`);
+    setStatus(`Loading ${nameInput}.png…`);
     try {
-      const blob = await fetchArtBlob(loadName);
+      const blob = await fetchArtBlob(nameInput);
       const url = URL.createObjectURL(blob);
       try {
         const img = await loadImageUrl(url);
@@ -642,15 +666,18 @@ export function Designer() {
         setHeight(h);
         setNewWidth(w);
         setNewHeight(h);
-        setArtName(loadName);
+        setArtName(nameInput);
         setDirty(false);
+        setLoadName(nameInput);
         resetHistory();
-        setStatus(`Loaded ${loadName}.png (${w}×${h})`);
+        setStatus(`Loaded ${nameInput}.png (${w}×${h})`);
+        return true;
       } finally {
         URL.revokeObjectURL(url);
       }
     } catch (err) {
       setStatus(`Load failed: ${errorMessage(err)}`);
+      return false;
     } finally {
       setLoading(false);
     }
@@ -814,6 +841,30 @@ export function Designer() {
     });
   }
 
+  useEffect(() => {
+    function handleSaveShortcut(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.closest(".ui-modal"))
+      ) {
+        return;
+      }
+      if (!(e.metaKey || e.ctrlKey) || e.code !== "KeyS") return;
+      e.preventDefault();
+      if (e.shiftKey) {
+        setDialog({ kind: "saveAs", name: artName || "untitled" });
+      } else {
+        void handleSaveArt();
+      }
+    }
+    window.addEventListener("keydown", handleSaveShortcut);
+    return () => window.removeEventListener("keydown", handleSaveShortcut);
+  });
+
   return (
     <div className="designer-root">
       <header className="designer-topbar">
@@ -822,64 +873,43 @@ export function Designer() {
           <strong>Designer</strong>
           <span className="designer-sub">pixel studio</span>
         </div>
-        <div className="designer-top-group">
-          <label className="designer-field">
-            File
-            <input
-              value={artName}
-              onChange={(e) => setArtName(e.target.value)}
-              spellCheck={false}
-            />
-            <span className="designer-muted">.png</span>
-          </label>
-          <button
-            className="designer-primary"
-            onClick={() => void handleSaveArt()}
-            disabled={saving}
-          >
-            {saving ? "Saving…" : "Save"}
-          </button>
-        </div>
-        <div className="designer-top-group">
-          <span className="designer-muted">New</span>
-          <input
-            className="designer-num"
-            type="number"
-            min={1}
-            max={256}
-            value={newWidth}
-            onChange={(e) => setNewWidth(Number(e.target.value) || 1)}
-          />
-          <span className="designer-muted">×</span>
-          <input
-            className="designer-num"
-            type="number"
-            min={1}
-            max={256}
-            value={newHeight}
-            onChange={(e) => setNewHeight(Number(e.target.value) || 1)}
-          />
-          <button onClick={handleNewArt}>New</button>
-        </div>
-        <div className="designer-top-group">
-          <select
-            value={loadName}
-            onChange={(e) => setLoadName(e.target.value)}
-          >
-            <option value="">Load art…</option>
-            {artList.map((entry) => (
-              <option key={entry.name} value={entry.name}>
-                {entry.name} ({entry.width}×{entry.height})
-              </option>
-            ))}
-          </select>
-          <button
-            onClick={() => void handleLoadArt()}
-            disabled={!loadName || loading}
-          >
-            {loading ? "Loading…" : "Load"}
-          </button>
-        </div>
+        <FileMenu
+          items={[
+            { label: "New…", onSelect: () => setDialog({ kind: "new" }) },
+            {
+              label: "Open…",
+              onSelect: () =>
+                setDialog({
+                  kind: "open",
+                  name: loadName || artList[0]?.name || "",
+                }),
+            },
+            { divider: true },
+            {
+              label: "Save",
+              shortcut: "Ctrl+S",
+              disabled: saving,
+              onSelect: () => void handleSaveArt(),
+            },
+            {
+              label: "Save As…",
+              shortcut: "Ctrl+Shift+S",
+              disabled: saving,
+              onSelect: () =>
+                setDialog({
+                  kind: "saveAs",
+                  name: artName || "untitled",
+                }),
+            },
+          ]}
+        />
+        <span
+          className="designer-current-file"
+          title={artName ? `${artName}.png` : "untitled"}
+        >
+          {artName ? `${artName}.png` : "untitled"}
+          {dirty ? " *" : ""}
+        </span>
         <div className="designer-top-group designer-zoom">
           <button onClick={() => zoomStep(-1)} title="Zoom out">
             −
@@ -899,6 +929,155 @@ export function Designer() {
         </div>
         <div className="designer-status">{status}</div>
       </header>
+
+      {dialog?.kind === "new" && (
+        <Modal
+          title="New pixel art"
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <button
+                className="ui-modal-btn"
+                onClick={() => setDialog(null)}
+              >
+                Cancel
+              </button>
+              <button
+                className="ui-modal-btn ui-modal-primary"
+                onClick={() => {
+                  if (handleNewArt()) setDialog(null);
+                }}
+              >
+                Create canvas
+              </button>
+            </>
+          }
+        >
+          <div className="ui-form-row">
+            <label className="ui-form-field">
+              Width (px)
+              <input
+                autoFocus
+                type="number"
+                min={1}
+                max={256}
+                value={newWidth}
+                onChange={(e) => setNewWidth(Number(e.target.value) || 1)}
+              />
+            </label>
+            <label className="ui-form-field">
+              Height (px)
+              <input
+                type="number"
+                min={1}
+                max={256}
+                value={newHeight}
+                onChange={(e) => setNewHeight(Number(e.target.value) || 1)}
+              />
+            </label>
+          </div>
+          <p className="ui-modal-note">
+            Creates a blank transparent canvas up to 256×256.
+          </p>
+        </Modal>
+      )}
+
+      {dialog?.kind === "open" && (
+        <Modal
+          title="Open pixel art"
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <button
+                className="ui-modal-btn"
+                onClick={() => setDialog(null)}
+              >
+                Cancel
+              </button>
+              <button
+                className="ui-modal-btn ui-modal-primary"
+                disabled={!dialog.name || loading}
+                onClick={() => {
+                  void handleLoadArt(dialog.name).then((loaded) => {
+                    if (loaded) setDialog(null);
+                  });
+                }}
+              >
+                {loading ? "Loading…" : "Open art"}
+              </button>
+            </>
+          }
+        >
+          {artList.length === 0 ? (
+            <p className="ui-modal-note">
+              No saved art yet. Use File → Save As to create one.
+            </p>
+          ) : (
+            <label className="ui-form-field">
+              Art file
+              <select
+                autoFocus
+                value={dialog.name}
+                onChange={(e) =>
+                  setDialog({ kind: "open", name: e.target.value })
+                }
+              >
+                {artList.map((entry) => (
+                  <option key={entry.name} value={entry.name}>
+                    {entry.name} ({entry.width}×{entry.height})
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </Modal>
+      )}
+
+      {dialog?.kind === "saveAs" && (
+        <Modal
+          title="Save pixel art as"
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <button
+                className="ui-modal-btn"
+                onClick={() => setDialog(null)}
+              >
+                Cancel
+              </button>
+              <button
+                className="ui-modal-btn ui-modal-primary"
+                disabled={!normalizeArtName(dialog.name) || saving}
+                onClick={() => void handleSaveAsConfirm(dialog.name)}
+              >
+                {saving ? "Saving…" : "Save art"}
+              </button>
+            </>
+          }
+        >
+          <label className="ui-form-field">
+            File name
+            <input
+              autoFocus
+              value={dialog.name}
+              placeholder="e.g. hero-idle"
+              onChange={(e) =>
+                setDialog({ kind: "saveAs", name: e.target.value })
+              }
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  void handleSaveAsConfirm(dialog.name);
+                }
+              }}
+            />
+          </label>
+          <p className="ui-modal-note">
+            Saves as public/art/
+            {normalizeArtName(dialog.name) || "<name>"}.png. Lowercase letters,
+            numbers, - or _ only.
+          </p>
+        </Modal>
+      )}
 
       <div className="designer-body">
         <aside className="designer-tools">

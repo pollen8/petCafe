@@ -461,3 +461,17 @@
     max-width: 160px;
   }
 }
+
+.designer-current-file {
+  padding: 4px 8px;
+  border: 1px solid #343945;
+  border-radius: 4px;
+  background: #14161b;
+  color: #aeb6c6;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  max-width: 260px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

@@ -13,6 +13,8 @@ import type { Map, MapObject, MapTileset } from "../levels/types";
 import { fetchMaps, saveMap, type MapFileEntry } from "./api";
 import { normalizeMapTilesets } from "./normalizeMap";
 import { TileGeneratorPanel } from "./TileGeneratorPanel";
+import { FileMenu } from "../ui/FileMenu";
+import { Modal } from "../ui/Modal";
 import {
   GRID16_LABELS,
   GRID16_LAYOUT,
@@ -51,6 +53,11 @@ import {
   type Visibility,
 } from "./draw";
 import "./editor.css";
+
+type EditorDialog =
+  | { kind: "new" }
+  | { kind: "open"; file: string }
+  | { kind: "saveAs"; file: string };
 
 type Tool =
   | "paint"
@@ -236,6 +243,7 @@ export function Editor() {
   const [imagesVersion, setImagesVersion] = useState(0);
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
+  const [dialog, setDialog] = useState<EditorDialog | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const baseCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -263,6 +271,7 @@ export function Editor() {
   const redoStackRef = useRef<HistorySnapshot[]>([]);
   const dragHistoryRef = useRef<HistorySnapshot | null>(null);
   const saveRef = useRef<() => void>(() => {});
+  const saveAsRef = useRef<() => void>(() => {});
   const deleteRef = useRef<() => void>(() => {});
   const undoRef = useRef<() => void>(() => {});
   const redoRef = useRef<() => void>(() => {});
@@ -277,9 +286,11 @@ export function Editor() {
           target.tagName === "TEXTAREA" ||
           target.tagName === "SELECT" ||
           target.isContentEditable);
+      if (target?.closest(".ui-modal")) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
-        saveRef.current();
+        if (e.shiftKey) saveAsRef.current();
+        else saveRef.current();
         return;
       }
       if (typing) return;
@@ -436,20 +447,22 @@ export function Editor() {
     setStatus(`Loaded ${entry.file}`);
   }
 
-  function handleSelectMap(file: string) {
-    if (!file) return;
-    if (isDirty && !window.confirm("Discard unsaved changes?")) return;
+  function handleSelectMap(file: string): boolean {
+    if (!file) return false;
+    if (isDirty && !window.confirm("Discard unsaved changes?")) return false;
     const entry = maps.find((m) => m.file === file);
-    if (entry) loadMapEntry(entry);
+    if (!entry) return false;
+    loadMapEntry(entry);
+    return true;
   }
 
-  function handleNewMap() {
+  function handleNewMap(): boolean {
     const name = newName.trim().replace(/[^a-zA-Z0-9_-]/g, "_");
     if (!name) {
       setStatus("Enter a map name first");
-      return;
+      return false;
     }
-    if (isDirty && !window.confirm("Discard unsaved changes?")) return;
+    if (isDirty && !window.confirm("Discard unsaved changes?")) return false;
     const relFile = `${name}.ts`;
     const created = makeEmptyMap(name, newWidth, newHeight);
     masksRef.current = emptyTerrainMasks();
@@ -460,14 +473,15 @@ export function Editor() {
     setSelectedObjectIndex(null);
     resetHistory();
     setStatus(`New map "${name}" (${newWidth}x${newHeight}) — not saved yet`);
+    return true;
   }
 
-  async function handleSave() {
-    if (!map) return;
-    const file = filePath.trim();
+  async function saveMapTo(filePathInput: string): Promise<boolean> {
+    if (!map) return false;
+    const file = filePathInput.trim();
     if (!file) {
       setStatus("Enter a file path to save to");
-      return;
+      return false;
     }
     try {
       setStatus("Saving…");
@@ -475,14 +489,31 @@ export function Editor() {
       const payload: Map =
         Object.keys(terrain).length > 0 ? { ...map, terrain } : map;
       await saveMap(file, payload);
+      setFilePath(file);
       setSelectedFile(file);
       setSavedSnapshot(JSON.stringify(map));
       setStatus(`Saved ${file} — the game hot-reloads this map`);
       const entries = await fetchMaps();
       setMaps(entries);
+      return true;
     } catch (err) {
       setStatus(`Save failed: ${err instanceof Error ? err.message : String(err)}`);
+      return false;
     }
+  }
+
+  async function handleSave() {
+    if (!map) return;
+    if (!filePath.trim()) {
+      setDialog({ kind: "saveAs", file: "untitled.ts" });
+      return;
+    }
+    await saveMapTo(filePath);
+  }
+
+  async function handleSaveAsConfirm(file: string) {
+    const saved = await saveMapTo(file);
+    if (saved) setDialog(null);
   }
 
   function cellFromEvent(e: React.PointerEvent<HTMLCanvasElement>) {
@@ -1000,6 +1031,10 @@ export function Editor() {
   saveRef.current = () => {
     void handleSave();
   };
+  saveAsRef.current = () => {
+    if (!map) return;
+    setDialog({ kind: "saveAs", file: filePath || "untitled.ts" });
+  };
   deleteRef.current = deleteSelectedObject;
   undoRef.current = undo;
   redoRef.current = redo;
@@ -1077,50 +1112,43 @@ export function Editor() {
     <div className="editor-root">
       <header className="editor-header">
         <strong>Map Editor</strong>
-        <select
-          value={selectedFile}
-          onChange={(e) => handleSelectMap(e.target.value)}
-        >
-          <option value="">— open map —</option>
-          {maps.map((entry) => (
-            <option key={entry.file} value={entry.file}>
-              {entry.file} ({entry.width}×{entry.height})
-            </option>
-          ))}
-        </select>
+        <FileMenu
+          items={[
+            {
+              label: "New…",
+              onSelect: () => setDialog({ kind: "new" }),
+            },
+            {
+              label: "Open…",
+              onSelect: () =>
+                setDialog({
+                  kind: "open",
+                  file: selectedFile || maps[0]?.file || "",
+                }),
+            },
+            { divider: true },
+            {
+              label: "Save",
+              shortcut: "Ctrl+S",
+              disabled: !map,
+              onSelect: () => void handleSave(),
+            },
+            {
+              label: "Save As…",
+              shortcut: "Ctrl+Shift+S",
+              disabled: !map,
+              onSelect: () =>
+                setDialog({
+                  kind: "saveAs",
+                  file: filePath || "untitled.ts",
+                }),
+            },
+          ]}
+        />
+        <span className="editor-current-file" title={filePath}>
+          {filePath ? `${filePath}${isDirty ? " *" : ""}` : "untitled"}
+        </span>
         <span className="editor-sep" />
-        <input
-          className="editor-new-name"
-          placeholder="new map name"
-          value={newName}
-          onChange={(e) => setNewName(e.target.value)}
-        />
-        <input
-          className="editor-new-dim"
-          type="number"
-          min={1}
-          value={newWidth}
-          onChange={(e) => setNewWidth(Number(e.target.value))}
-        />
-        <span>×</span>
-        <input
-          className="editor-new-dim"
-          type="number"
-          min={1}
-          value={newHeight}
-          onChange={(e) => setNewHeight(Number(e.target.value))}
-        />
-        <button onClick={handleNewMap}>New</button>
-        <span className="editor-sep" />
-        <input
-          className="editor-file-path"
-          placeholder="src/levels/name.ts"
-          value={filePath}
-          onChange={(e) => setFilePath(e.target.value)}
-        />
-        <button onClick={handleSave} disabled={!map}>
-          Save{isDirty ? " *" : ""}
-        </button>
         <button onClick={undo} disabled={!canUndo} title="Undo (Ctrl+Z)">
           Undo
         </button>
@@ -1142,6 +1170,157 @@ export function Editor() {
         </label>
         <span className="editor-status">{status}</span>
       </header>
+
+      {dialog?.kind === "new" && (
+        <Modal
+          title="New map"
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <button
+                className="ui-modal-btn"
+                onClick={() => setDialog(null)}
+              >
+                Cancel
+              </button>
+              <button
+                className="ui-modal-btn ui-modal-primary"
+                onClick={() => {
+                  if (handleNewMap()) setDialog(null);
+                }}
+              >
+                Create map
+              </button>
+            </>
+          }
+        >
+          <label className="ui-form-field">
+            Map name
+            <input
+              autoFocus
+              value={newName}
+              placeholder="e.g. foret"
+              onChange={(e) => setNewName(e.target.value)}
+            />
+          </label>
+          <div className="ui-form-row">
+            <label className="ui-form-field">
+              Width (tiles)
+              <input
+                type="number"
+                min={1}
+                value={newWidth}
+                onChange={(e) => setNewWidth(Number(e.target.value))}
+              />
+            </label>
+            <label className="ui-form-field">
+              Height (tiles)
+              <input
+                type="number"
+                min={1}
+                value={newHeight}
+                onChange={(e) => setNewHeight(Number(e.target.value))}
+              />
+            </label>
+          </div>
+          <p className="ui-modal-note">
+            Creates a {newWidth}×{newHeight} map. Use File → Save As to choose
+            where to store it under src/levels.
+          </p>
+        </Modal>
+      )}
+
+      {dialog?.kind === "open" && (
+        <Modal
+          title="Open map"
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <button
+                className="ui-modal-btn"
+                onClick={() => setDialog(null)}
+              >
+                Cancel
+              </button>
+              <button
+                className="ui-modal-btn ui-modal-primary"
+                disabled={!dialog.file || maps.length === 0}
+                onClick={() => {
+                  if (handleSelectMap(dialog.file)) setDialog(null);
+                }}
+              >
+                Open map
+              </button>
+            </>
+          }
+        >
+          {maps.length === 0 ? (
+            <p className="ui-modal-note">No saved maps found yet.</p>
+          ) : (
+            <label className="ui-form-field">
+              Map file
+              <select
+                autoFocus
+                value={dialog.file}
+                onChange={(e) =>
+                  setDialog({ kind: "open", file: e.target.value })
+                }
+              >
+                {maps.map((entry) => (
+                  <option key={entry.file} value={entry.file}>
+                    {entry.file} ({entry.width}×{entry.height})
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </Modal>
+      )}
+
+      {dialog?.kind === "saveAs" && (
+        <Modal
+          title="Save map as"
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <button
+                className="ui-modal-btn"
+                onClick={() => setDialog(null)}
+              >
+                Cancel
+              </button>
+              <button
+                className="ui-modal-btn ui-modal-primary"
+                disabled={!dialog.file.trim()}
+                onClick={() => void handleSaveAsConfirm(dialog.file)}
+              >
+                Save map
+              </button>
+            </>
+          }
+        >
+          <label className="ui-form-field">
+            File path under src/levels
+            <input
+              autoFocus
+              value={dialog.file}
+              placeholder="name.ts"
+              onChange={(e) =>
+                setDialog({ kind: "saveAs", file: e.target.value })
+              }
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  void handleSaveAsConfirm(dialog.file);
+                }
+              }}
+            />
+          </label>
+          <p className="ui-modal-note">
+            Use letters, numbers, - or _ with a .ts extension. Subfolders such
+            as test/my-map.ts work too.
+          </p>
+        </Modal>
+      )}
 
       <div className="editor-body">
         <aside className="editor-sidebar">
