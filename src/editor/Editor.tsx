@@ -17,6 +17,7 @@ import { normalizeMapTilesets } from "./normalizeMap";
 import { QUESTS } from "../quests/quests";
 import { TileGeneratorPanel } from "./TileGeneratorPanel";
 import { AppBrand } from "../ui/AppBrand";
+import { TopRightLogo } from "../ui/TopRightLogo";
 import { FileMenu } from "../ui/FileMenu";
 import { Modal } from "../ui/Modal";
 import {
@@ -1499,6 +1500,11 @@ export function Editor() {
           </select>
         </label>
         <span className="editor-status">{status}</span>
+        <TopRightLogo
+          href="/quests"
+          label="Quests"
+          title="Open the quest manager"
+        />
       </header>
 
       {dialog?.kind === "new" && (

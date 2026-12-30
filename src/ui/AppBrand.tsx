@@ -1,7 +1,7 @@
 import type { MouseEvent } from "react";
 import "./ui.css";
 
-type AppId = "editor" | "designer";
+type AppId = "editor" | "designer" | "quests";
 
 const APPS: Record<
   AppId,
@@ -9,6 +9,13 @@ const APPS: Record<
 > = {
   editor: { href: "/editor", label: "Map Editor", sub: "level studio" },
   designer: { href: "/designer", label: "Designer", sub: "pixel studio" },
+  quests: { href: "/quests", label: "Quest Studio", sub: "quest manager" },
+};
+
+const SWAP_TARGET: Record<AppId, AppId> = {
+  editor: "designer",
+  designer: "editor",
+  quests: "editor",
 };
 
 type AppBrandProps = {
@@ -18,7 +25,7 @@ type AppBrandProps = {
 
 export function AppBrand({ current, dirty = false }: AppBrandProps) {
   const app = APPS[current];
-  const targetId: AppId = current === "editor" ? "designer" : "editor";
+  const targetId = SWAP_TARGET[current];
   const target = APPS[targetId];
 
   function handleClick(e: MouseEvent<HTMLAnchorElement>) {

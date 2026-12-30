@@ -1,0 +1,722 @@
+import { useEffect, useState } from "react";
+import { AppBrand } from "../ui/AppBrand";
+import { TopRightLogo } from "../ui/TopRightLogo";
+import { fetchQuests, saveQuests } from "./api";
+import type {
+  QuestDef,
+  QuestObjectiveDef,
+  QuestRewardDef,
+} from "./quests";
+import "./quests.css";
+
+const QUEST_ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+
+function slugify(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 54);
+}
+
+function uniqueId(base: string, existing: string[]): string {
+  const root = slugify(base) || "quest";
+  const taken = new Set(existing);
+  if (!taken.has(root)) return root;
+  let n = 2;
+  while (taken.has(`${root}-${n}`)) n++;
+  return `${root}-${n}`;
+}
+
+function cleanQuest(quest: QuestDef): QuestDef {
+  let reward: QuestRewardDef | undefined;
+  if (quest.reward) {
+    const name = quest.reward.name.trim();
+    const resource = (quest.reward.resource ?? "").trim() || undefined;
+    const art = (quest.reward.art ?? "").trim() || undefined;
+    if (name || resource || art) {
+      reward = {
+        name,
+        ...(resource ? { resource } : {}),
+        ...(art ? { art } : {}),
+      };
+    }
+  }
+  return {
+    ...quest,
+    id: quest.id.trim(),
+    title: quest.title.trim(),
+    giver: quest.giver.trim(),
+    description: quest.description.trim(),
+    offerText: quest.offerText.trim(),
+    turnInText: quest.turnInText.trim(),
+    completedText: quest.completedText.trim(),
+    objectives: quest.objectives.map((objective) => ({
+      ...objective,
+      id: objective.id.trim(),
+      label: objective.label.trim(),
+      itemNames: objective.itemNames
+        .map((name) => name.trim())
+        .filter((name) => name.length > 0),
+    })),
+    ...(reward ? { reward } : { reward: undefined }),
+  };
+}
+
+function validateQuest(
+  quest: QuestDef,
+  index: number,
+  allQuests: QuestDef[]
+): string | null {
+  const label = quest.title || quest.id || `Quest ${index + 1}`;
+  if (!QUEST_ID_RE.test(quest.id)) {
+    return `${label}: ID must use lowercase letters, numbers, - or _ (max 64)`;
+  }
+  if (allQuests.findIndex((other) => other.id === quest.id) !== index) {
+    return `${label}: quest ID "${quest.id}" is already in use`;
+  }
+  if (!quest.title) return `Quest ${index + 1}: title is required`;
+  if (!quest.giver) return `${label}: giver is required`;
+  if (quest.objectives.length === 0) {
+    return `${label}: add at least one objective`;
+  }
+  const objectiveIds = new Set<string>();
+  for (let i = 0; i < quest.objectives.length; i++) {
+    const objective = quest.objectives[i];
+    if (!QUEST_ID_RE.test(objective.id)) {
+      return `${label} / objective ${i + 1}: invalid objective ID`;
+    }
+    if (objectiveIds.has(objective.id)) {
+      return `${label} / objective ${i + 1}: duplicate objective ID`;
+    }
+    objectiveIds.add(objective.id);
+    if (!objective.label) {
+      return `${label} / objective ${i + 1}: label is required`;
+    }
+    if (
+      !Number.isInteger(objective.required) ||
+      objective.required < 1 ||
+      objective.required > 9999
+    ) {
+      return `${label} / objective ${i + 1}: required count must be a positive whole number`;
+    }
+    if (objective.itemNames.length === 0) {
+      return `${label} / objective ${i + 1}: add at least one matching item name`;
+    }
+  }
+  if (quest.reward) {
+    if (!quest.reward.name) {
+      return `${label}: reward item name is required`;
+    }
+    if (!quest.reward.resource && !quest.reward.art) {
+      return `${label}: reward needs a resource key or art name`;
+    }
+    if (
+      quest.reward.resource &&
+      !/^[A-Za-z0-9_-]{1,64}$/.test(quest.reward.resource)
+    ) {
+      return `${label}: reward resource key has invalid characters`;
+    }
+    if (quest.reward.art && !QUEST_ID_RE.test(quest.reward.art)) {
+      return `${label}: reward art name must use lowercase letters, numbers, - or _ (max 64)`;
+    }
+  }
+  return null;
+}
+
+function createQuest(quests: QuestDef[]): QuestDef {
+  return {
+    id: uniqueId(
+      "new-quest",
+      quests.map((quest) => quest.id)
+    ),
+    title: "New quest",
+    description: "",
+    giver: "NPC",
+    objectives: [
+      {
+        id: "objective-1",
+        label: "Collect item",
+        itemNames: ["item"],
+        required: 1,
+      },
+    ],
+    offerText: "",
+    turnInText: "",
+    completedText: "",
+  };
+}
+
+export function QuestStudio() {
+  const [quests, setQuests] = useState<QuestDef[]>([]);
+  const [savedQuests, setSavedQuests] = useState<QuestDef[]>([]);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState("");
+  const [error, setError] = useState("");
+
+  const dirty = JSON.stringify(quests) !== JSON.stringify(savedQuests);
+  const selectedQuest = selected !== null ? quests[selected] ?? null : null;
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchQuests()
+      .then((list) => {
+        if (cancelled) return;
+        setQuests(list);
+        setSavedQuests(list);
+        setSelected(list.length > 0 ? 0 : null);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setError(err instanceof Error ? err.message : "Failed to load quests");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!dirty) return;
+    function handleBeforeUnload(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [dirty]);
+
+  const filtered = quests
+    .map((quest, index) => ({ quest, index }))
+    .filter(({ quest }) => {
+      const query = search.trim().toLowerCase();
+      if (!query) return true;
+      return [
+        quest.title,
+        quest.id,
+        quest.giver,
+        quest.description,
+        ...quest.objectives.flatMap((objective) => [
+          objective.label,
+          ...objective.itemNames,
+        ]),
+      ].some((value) => value.toLowerCase().includes(query));
+    });
+
+  function updateSelectedQuest(patch: Partial<QuestDef>) {
+    if (selected === null) return;
+    setQuests((prev) =>
+      prev.map((quest, index) =>
+        index === selected ? { ...quest, ...patch } : quest
+      )
+    );
+    setStatus("");
+    setError("");
+  }
+
+  function updateObjective(
+    objectiveIndex: number,
+    patch: Partial<QuestObjectiveDef>
+  ) {
+    if (!selectedQuest) return;
+    updateSelectedQuest({
+      objectives: selectedQuest.objectives.map((objective, index) =>
+        index === objectiveIndex ? { ...objective, ...patch } : objective
+      ),
+    });
+  }
+
+  function handleNewQuest() {
+    const quest = createQuest(quests);
+    setQuests([...quests, quest]);
+    setSelected(quests.length);
+    setSearch("");
+    setStatus("");
+    setError("");
+  }
+
+  function handleDuplicateQuest() {
+    if (selected === null || !selectedQuest) return;
+    const copy: QuestDef = {
+      ...selectedQuest,
+      id: uniqueId(
+        `${selectedQuest.id}-copy`,
+        quests.map((quest) => quest.id)
+      ),
+      title: `${selectedQuest.title} Copy`,
+      objectives: selectedQuest.objectives.map((objective) => ({
+        ...objective,
+        itemNames: [...objective.itemNames],
+      })),
+    };
+    const next = [...quests];
+    next.splice(selected + 1, 0, copy);
+    setQuests(next);
+    setSelected(selected + 1);
+    setStatus("");
+    setError("");
+  }
+
+  function handleDeleteQuest() {
+    if (selected === null || !selectedQuest) return;
+    const name = selectedQuest.title || selectedQuest.id || "this quest";
+    if (!window.confirm(`Delete quest "${name}"?`)) return;
+    const next = quests.filter((_, index) => index !== selected);
+    setQuests(next);
+    setSelected((prev) => {
+      if (next.length === 0) return null;
+      return Math.min(prev ?? 0, next.length - 1);
+    });
+    setStatus("");
+    setError("");
+  }
+
+  function handleMoveQuest(delta: number) {
+    if (selected === null) return;
+    const target = selected + delta;
+    if (target < 0 || target >= quests.length) return;
+    const next = [...quests];
+    const [moved] = next.splice(selected, 1);
+    next.splice(target, 0, moved);
+    setQuests(next);
+    setSelected(target);
+    setStatus("");
+    setError("");
+  }
+
+  function handleAddObjective() {
+    if (!selectedQuest) return;
+    let n = selectedQuest.objectives.length + 1;
+    let id = `objective-${n}`;
+    while (selectedQuest.objectives.some((objective) => objective.id === id)) {
+      n++;
+      id = `objective-${n}`;
+    }
+    updateSelectedQuest({
+      objectives: [
+        ...selectedQuest.objectives,
+        {
+          id,
+          label: `Objective ${n}`,
+          itemNames: ["item"],
+          required: 1,
+        },
+      ],
+    });
+  }
+
+  function handleRemoveObjective(objectiveIndex: number) {
+    if (!selectedQuest) return;
+    if (selectedQuest.objectives.length <= 1) {
+      setError("A quest needs at least one objective");
+      return;
+    }
+    updateSelectedQuest({
+      objectives: selectedQuest.objectives.filter(
+        (_, index) => index !== objectiveIndex
+      ),
+    });
+  }
+
+  function updateReward(patch: Partial<QuestRewardDef>) {
+    if (!selectedQuest) return;
+    const next: QuestRewardDef = {
+      ...(selectedQuest.reward ?? { name: "" }),
+      ...patch,
+    };
+    if (
+      !next.name.trim() &&
+      !(next.resource ?? "").trim() &&
+      !(next.art ?? "").trim()
+    ) {
+      updateSelectedQuest({ reward: undefined });
+    } else {
+      updateSelectedQuest({ reward: next });
+    }
+  }
+
+  function handleRevert() {
+    setQuests(savedQuests);
+    setSelected((prev) => {
+      if (savedQuests.length === 0) return null;
+      return Math.min(prev ?? 0, savedQuests.length - 1);
+    });
+    setStatus("Reverted changes");
+    setError("");
+  }
+
+  async function handleSave() {
+    const cleaned = quests.map(cleanQuest);
+    for (let i = 0; i < cleaned.length; i++) {
+      const validationError = validateQuest(cleaned[i], i, cleaned);
+      if (validationError) {
+        setSelected(i);
+        setError(validationError);
+        setStatus("");
+        return;
+      }
+    }
+    setSaving(true);
+    setError("");
+    try {
+      const saved = await saveQuests(cleaned);
+      setQuests(saved);
+      setSavedQuests(saved);
+      setStatus(
+        `Saved ${saved.length} quest${saved.length === 1 ? "" : "s"}`
+      );
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Save failed");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="quests-root">
+      <header className="quests-topbar">
+        <AppBrand current="quests" dirty={dirty} />
+        <span className="quests-topbar-title">Quest Manager</span>
+        <span className="quests-sep" />
+        <button onClick={handleNewQuest} disabled={loading || saving}>
+          + New quest
+        </button>
+        <button
+          className="quests-primary"
+          onClick={() => void handleSave()}
+          disabled={loading || saving || !dirty}
+          title="Save quests"
+        >
+          {saving ? "Saving…" : "Save"}
+        </button>
+        <button
+          onClick={handleRevert}
+          disabled={loading || saving || !dirty}
+          title="Discard unsaved changes"
+        >
+          Revert
+        </button>
+        <span className="quests-status">
+          {loading
+            ? "Loading quests…"
+            : status || (dirty ? "Unsaved changes" : "All changes saved")}
+        </span>
+        <TopRightLogo href="/" label="Play" title="Open the game" />
+      </header>
+
+      <div className="quests-body">
+        <aside className="quests-sidebar">
+          <div className="quests-sidebar-head">
+            <input
+              type="search"
+              placeholder="Search quests…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              aria-label="Search quests"
+            />
+            <span className="quests-count">
+              {filtered.length} of {quests.length} quest
+              {quests.length === 1 ? "" : "s"}
+            </span>
+          </div>
+          <div className="quests-list">
+            {loading ? (
+              <p className="quests-sidebar-empty">Loading…</p>
+            ) : filtered.length === 0 ? (
+              <p className="quests-sidebar-empty">
+                {quests.length === 0
+                  ? "No quests yet. Create your first quest."
+                  : "No quests match your search."}
+              </p>
+            ) : (
+              filtered.map(({ quest, index }) => (
+                <button
+                  key={index}
+                  className={`quests-list-item${
+                    selected === index ? " active" : ""
+                  }`}
+                  onClick={() => {
+                    setSelected(index);
+                    setError("");
+                  }}
+                >
+                  <span className="quests-list-title">
+                    {quest.title.trim() || "Untitled quest"}
+                  </span>
+                  <span className="quests-list-meta">
+                    {quest.id || "no-id"} · {quest.giver || "No giver"}
+                  </span>
+                  <span className="quests-list-meta">
+                    {quest.objectives.length} objective
+                    {quest.objectives.length === 1 ? "" : "s"}
+                  </span>
+                </button>
+              ))
+            )}
+          </div>
+        </aside>
+
+        <main className="quests-main">
+          {loading ? (
+            <div className="quests-empty">
+              <h2>Loading quests…</h2>
+            </div>
+          ) : selectedQuest && selected !== null ? (
+            <div className="quests-editor">
+              {error && <div className="quests-error">{error}</div>}
+              <div className="quests-editor-head">
+                <div>
+                  <h2>{selectedQuest.title.trim() || "Untitled quest"}</h2>
+                  <span className="quests-editor-sub">
+                    #{selectedQuest.id || "no-id"}
+                  </span>
+                </div>
+                <div className="quests-actions">
+                  <button
+                    onClick={() => handleMoveQuest(-1)}
+                    disabled={selected === 0}
+                    title="Move quest up"
+                  >
+                    ↑ Up
+                  </button>
+                  <button
+                    onClick={() => handleMoveQuest(1)}
+                    disabled={selected === quests.length - 1}
+                    title="Move quest down"
+                  >
+                    ↓ Down
+                  </button>
+                  <button onClick={handleDuplicateQuest}>Duplicate</button>
+                  <button
+                    className="quests-danger"
+                    onClick={handleDeleteQuest}
+                  >
+                    Delete
+                  </button>
+                </div>
+              </div>
+
+              <section className="quests-card">
+                <h3>Quest details</h3>
+                <div className="quests-grid-2">
+                  <label className="quests-field">
+                    Quest ID
+                    <input
+                      value={selectedQuest.id}
+                      spellCheck={false}
+                      onChange={(e) =>
+                        updateSelectedQuest({ id: e.target.value })
+                      }
+                    />
+                    <span className="quests-hint">
+                      Lowercase letters, numbers, - or _
+                    </span>
+                  </label>
+                  <label className="quests-field">
+                    Giver
+                    <input
+                      value={selectedQuest.giver}
+                      onChange={(e) =>
+                        updateSelectedQuest({ giver: e.target.value })
+                      }
+                    />
+                  </label>
+                </div>
+                <label className="quests-field">
+                  Title
+                  <input
+                    value={selectedQuest.title}
+                    onChange={(e) =>
+                      updateSelectedQuest({ title: e.target.value })
+                    }
+                  />
+                </label>
+                <label className="quests-field">
+                  Description
+                  <textarea
+                    rows={2}
+                    value={selectedQuest.description}
+                    onChange={(e) =>
+                      updateSelectedQuest({ description: e.target.value })
+                    }
+                  />
+                </label>
+              </section>
+
+              <section className="quests-card">
+                <div className="quests-card-head">
+                  <h3>Objectives</h3>
+                  <button
+                    className="quests-small"
+                    onClick={handleAddObjective}
+                  >
+                    + Add objective
+                  </button>
+                </div>
+                <div className="quests-objectives">
+                  {selectedQuest.objectives.map((objective, objectiveIndex) => (
+                    <div
+                      className="quests-objective"
+                      key={objective.id}
+                    >
+                      <div className="quests-objective-head">
+                        <strong>Objective {objectiveIndex + 1}</strong>
+                        <span className="quests-objective-id">
+                          #{objective.id}
+                        </span>
+                        <button
+                          className="quests-small quests-danger"
+                          onClick={() =>
+                            handleRemoveObjective(objectiveIndex)
+                          }
+                          disabled={selectedQuest.objectives.length <= 1}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                      <div className="quests-grid-objective">
+                        <label className="quests-field">
+                          Label
+                          <input
+                            value={objective.label}
+                            onChange={(e) =>
+                              updateObjective(objectiveIndex, {
+                                label: e.target.value,
+                              })
+                            }
+                          />
+                        </label>
+                        <label className="quests-field">
+                          Required
+                          <input
+                            type="number"
+                            min={1}
+                            step={1}
+                            value={objective.required}
+                            onChange={(e) =>
+                              updateObjective(objectiveIndex, {
+                                required: Number(e.target.value),
+                              })
+                            }
+                          />
+                        </label>
+                      </div>
+                      <label className="quests-field">
+                        Matching item names
+                        <input
+                          value={objective.itemNames.join(", ")}
+                          placeholder="e.g. purple-gem, crystal"
+                          onChange={(e) =>
+                            updateObjective(objectiveIndex, {
+                              itemNames: e.target.value
+                                .split(",")
+                                .map((part) => part.trimStart()),
+                            })
+                          }
+                        />
+                        <span className="quests-hint">
+                          Comma-separated pickup names or aliases.
+                          Case-insensitive.
+                        </span>
+                      </label>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              <section className="quests-card">
+                <h3>Reward</h3>
+                <div className="quests-grid-2">
+                  <label className="quests-field">
+                    Reward item name
+                    <input
+                      value={selectedQuest.reward?.name ?? ""}
+                      placeholder="e.g. Cooking Pot"
+                      onChange={(e) => updateReward({ name: e.target.value })}
+                    />
+                  </label>
+                  <label className="quests-field">
+                    Resource key
+                    <input
+                      value={selectedQuest.reward?.resource ?? ""}
+                      placeholder="e.g. cookingPot"
+                      spellCheck={false}
+                      onChange={(e) =>
+                        updateReward({ resource: e.target.value })
+                      }
+                    />
+                  </label>
+                </div>
+                <label className="quests-field">
+                  Designer art name (optional)
+                  <input
+                    value={selectedQuest.reward?.art ?? ""}
+                    placeholder="e.g. purple-gem"
+                    spellCheck={false}
+                    onChange={(e) => updateReward({ art: e.target.value })}
+                  />
+                  <span className="quests-hint">
+                    Resource key comes from Resources.ts; art name loads
+                    /art/&lt;name&gt;.png. Leave all reward fields blank for
+                    no reward.
+                  </span>
+                </label>
+              </section>
+
+              <section className="quests-card">
+                <h3>Dialogue</h3>
+                <label className="quests-field">
+                  Offer text (when the quest starts)
+                  <textarea
+                    rows={3}
+                    value={selectedQuest.offerText}
+                    onChange={(e) =>
+                      updateSelectedQuest({ offerText: e.target.value })
+                    }
+                  />
+                </label>
+                <label className="quests-field">
+                  Turn-in text (when objectives are complete)
+                  <textarea
+                    rows={2}
+                    value={selectedQuest.turnInText}
+                    onChange={(e) =>
+                      updateSelectedQuest({ turnInText: e.target.value })
+                    }
+                  />
+                </label>
+                <label className="quests-field">
+                  Completed text (when talked to again)
+                  <textarea
+                    rows={2}
+                    value={selectedQuest.completedText}
+                    onChange={(e) =>
+                      updateSelectedQuest({ completedText: e.target.value })
+                    }
+                  />
+                </label>
+              </section>
+            </div>
+          ) : (
+            <div className="quests-empty">
+              <h2>No quest selected</h2>
+              <p>
+                Create a new quest or choose one from the list to start
+                editing.
+              </p>
+              <button className="quests-primary" onClick={handleNewQuest}>
+                + New quest
+              </button>
+            </div>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}

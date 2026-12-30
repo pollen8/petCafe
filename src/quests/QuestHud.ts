@@ -4,6 +4,28 @@ import type { QuestProgress } from "./quests";
 const CANVAS_WIDTH = 300;
 const CANVAS_HEIGHT = 180;
 
+export const QUEST_LOGO_RECT = {
+  x: 254,
+  y: 3,
+  width: 44,
+  height: 14,
+};
+
+function drawQuestLogo(ctx: CanvasRenderingContext2D) {
+  const { x, y, width, height } = QUEST_LOGO_RECT;
+  ctx.fillStyle = "#100e0b";
+  ctx.fillRect(x - 1, y - 1, width + 2, height + 2);
+  ctx.fillStyle = "#e6d6a4";
+  ctx.fillRect(x, y, width, height);
+  ctx.fillStyle = "#1d2b47";
+  ctx.fillRect(x + 1, y + 1, width - 2, height - 2);
+  ctx.font = "bold 6px monospace";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#f6e8bc";
+  ctx.fillText("✦ Quests", x + width / 2, y + height / 2 + 0.5);
+}
+
 function drawPanel(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -113,10 +135,10 @@ export function drawQuestTracker(
 ) {
   const active = quests.getActiveQuests();
   const notice = quests.getNoticeText();
-  if (active.length === 0 && !notice) return;
 
   ctx.save();
-  let y = 3;
+  drawQuestLogo(ctx);
+  let y = QUEST_LOGO_RECT.y + QUEST_LOGO_RECT.height + 4;
   for (const quest of active) {
     const width = 101;
     const x = CANVAS_WIDTH - 4 - width;

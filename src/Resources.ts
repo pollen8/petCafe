@@ -26,6 +26,7 @@ class Resources {
       // pickups
       box: "/Box.png",
       octopus: "/Octopus.png",
+      cookingPot: "/CookingPot.png",
       portal: "/Portal.png",
       shop: "/Shop.png",
       storage: "/Storage.png",

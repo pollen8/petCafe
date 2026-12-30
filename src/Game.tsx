@@ -1,9 +1,10 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type MouseEvent } from "react";
 import { Vector2 } from "./Vector2";
 import { GameLoop } from "./GameLoop";
 import { Main } from "./objects/Main/Main";
 import { CaveLevel1 } from "./levels/CaveLevel1";
 import { events } from "./Events";
+import { QUEST_LOGO_RECT } from "./quests/QuestHud";
 
 const baseWidth = 300;
 const baseHeight = 180;
@@ -17,6 +18,20 @@ mainScene.setLevel(new CaveLevel1());
 const update = (delta: number) => {
   mainScene.stepEntry(delta, mainScene);
 };
+
+function pointerOnQuestLogo(event: MouseEvent<HTMLCanvasElement>): boolean {
+  if (!import.meta.env.DEV) return false;
+  const rect = event.currentTarget.getBoundingClientRect();
+  if (rect.width === 0 || rect.height === 0) return false;
+  const x = ((event.clientX - rect.left) / rect.width) * baseWidth;
+  const y = ((event.clientY - rect.top) / rect.height) * baseHeight;
+  return (
+    x >= QUEST_LOGO_RECT.x &&
+    x <= QUEST_LOGO_RECT.x + QUEST_LOGO_RECT.width &&
+    y >= QUEST_LOGO_RECT.y &&
+    y <= QUEST_LOGO_RECT.y + QUEST_LOGO_RECT.height
+  );
+}
 
 const Game = () => {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -76,6 +91,15 @@ const Game = () => {
   return (
     <canvas
       ref={ref}
+      onClick={(event) => {
+        if (pointerOnQuestLogo(event)) {
+          window.location.href = "/quests";
+        }
+      }}
+      onMouseMove={(event) => {
+        const canvas = event.currentTarget;
+        canvas.style.cursor = pointerOnQuestLogo(event) ? "pointer" : "default";
+      }}
       style={{
         position: "fixed",
         top: 0,

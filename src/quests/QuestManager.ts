@@ -1,11 +1,13 @@
 import { events } from "../Events";
 import { GameObject } from "../GameObject";
 import type { Inventory } from "../objects/Inventory/Inventory";
+import { resoures, type ResourceState } from "../Resources";
 import { Vector2 } from "../Vector2";
 import {
   QUESTS,
   type QuestDef,
   type QuestProgress,
+  type QuestRewardDef,
   type QuestStatus,
 } from "./quests";
 
@@ -128,6 +130,37 @@ export class QuestManager extends GameObject {
     }
   }
 
+  private resolveRewardResource(reward: QuestRewardDef): ResourceState | null {
+    if (reward.resource) {
+      const existing = resoures.images[reward.resource];
+      if (!existing) {
+        console.warn(`Quest reward resource not found: ${reward.resource}`);
+        return null;
+      }
+      return existing;
+    }
+    if (reward.art) {
+      const image = new Image();
+      const state: ResourceState = { image, isLoaded: false };
+      image.onload = () => {
+        state.isLoaded = true;
+      };
+      image.onerror = () => {
+        console.warn(`Quest reward art failed to load: /art/${reward.art}.png`);
+      };
+      image.src = `/art/${encodeURIComponent(reward.art)}.png`;
+      return state;
+    }
+    return null;
+  }
+
+  private grantReward(def: QuestDef) {
+    if (!def.reward) return;
+    const resource = this.resolveRewardResource(def.reward);
+    if (!resource) return;
+    this.inventory.addItem(resource, def.reward.name);
+  }
+
   interact(id: string, offerText?: string): string {
     const def = this.defs.get(id);
     if (!def) return offerText ?? "";
@@ -159,6 +192,7 @@ export class QuestManager extends GameObject {
     this.active.delete(id);
     this.completed.add(id);
     this.progressKeys.delete(id);
+    this.grantReward(def);
     const completedProgress = this.buildProgress(def);
     this.setNotice(`Quest complete: ${def.title}`, 3200);
     events.emit("QUEST_PROGRESS", completedProgress);

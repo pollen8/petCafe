@@ -1,0 +1,37 @@
+[
+  {
+    "id": "bobin-portals",
+    "title": "Bobin's Shiny Request",
+    "description": "Travel through the exits on the beach and bring Bobin 2 crystals and 2 octopus.",
+    "giver": "Bobin",
+    "objectives": [
+      {
+        "id": "crystals",
+        "label": "Crystals",
+        "itemNames": [
+          "purple-gem",
+          "purple gem",
+          "crystal",
+          "crystals"
+        ],
+        "required": 2
+      },
+      {
+        "id": "octopus",
+        "label": "Octopus",
+        "itemNames": [
+          "octopus",
+          "octopuses"
+        ],
+        "required": 2
+      }
+    ],
+    "offerText": "These exits you see to the sides are portals to other worlds, bring me 2 crystals from one of them and two octopus from the other.",
+    "turnInText": "thanks for the trouble, we're having sushi tonight, as thanks have this cooking pot.",
+    "completedText": "Bobin is still admiring the shiny crystals. Thank you, two-legs!",
+    "reward": {
+      "name": "Cooking Pot",
+      "resource": "cookingPot"
+    }
+  }
+]

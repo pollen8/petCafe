@@ -13,6 +13,7 @@ import {
 import "./designer.css";
 import { ColorPicker } from "./ColorPicker";
 import { AppBrand } from "../ui/AppBrand";
+import { TopRightLogo } from "../ui/TopRightLogo";
 import { FileMenu } from "../ui/FileMenu";
 import { Modal } from "../ui/Modal";
 
@@ -1318,6 +1319,11 @@ export function Designer() {
           </label>
         </div>
         <div className="designer-status">{status}</div>
+        <TopRightLogo
+          href="/quests"
+          label="Quests"
+          title="Open the quest manager"
+        />
       </header>
 
       {dialog?.kind === "new" && (

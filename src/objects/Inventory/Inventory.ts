@@ -33,25 +33,27 @@ export class Inventory extends GameObject {
 			"HERO_PICKS_UP_ITEM",
 			this,
 			(data: { image: ResourceState; position: Vector2; name?: string }) => {
-				const key = this.resourceKey(data.image, data.name);
-				const existing = this.items.find(
-					(item) =>
-						this.resourceKey(item.resource) === key,
-				);
-				if (existing) {
-					existing.count += 1;
-				} else {
-					this.nextId++;
-					this.items.push({
-						id: this.nextId,
-						resource: data.image,
-						count: 1,
-						name: data.name ?? "",
-					});
-				}
-				this.renderInventory();
+				this.addItem(data.image, data.name ?? "");
 			},
 		);
+	}
+	addItem(resource: ResourceState, name: string) {
+		const key = this.resourceKey(resource, name);
+		const existing = this.items.find(
+			(item) => this.resourceKey(item.resource) === key
+		);
+		if (existing) {
+			existing.count += 1;
+		} else {
+			this.nextId++;
+			this.items.push({
+				id: this.nextId,
+				resource,
+				count: 1,
+				name,
+			});
+		}
+		this.renderInventory();
 	}
 	resourceKey(resource: ResourceState, fallbackName?: string) {
 		return (

@@ -4,7 +4,18 @@ import "./index.css";
 
 const root = ReactDOM.createRoot(document.getElementById("root")!);
 
-if (import.meta.env.DEV && window.location.pathname.startsWith("/designer")) {
+if (import.meta.env.DEV && window.location.pathname.startsWith("/quests")) {
+  import("./quests/QuestStudio").then(({ QuestStudio }) => {
+    root.render(
+      <React.StrictMode>
+        <QuestStudio />
+      </React.StrictMode>
+    );
+  });
+} else if (
+  import.meta.env.DEV &&
+  window.location.pathname.startsWith("/designer")
+) {
   import("./designer/Designer").then(({ Designer }) => {
     root.render(
       <React.StrictMode>
