@@ -111,6 +111,18 @@ export const GRID16_LABELS: string[] = Array.from(
   }
 );
 
+/**
+ * Spatial display order for the 16 neighbour masks (4x4):
+ * rows: N, N+S, S, no vertical; columns: W, W+E, E, none.
+ * Keeps compass directions aligned (N above S, W left of E).
+ */
+export const GRID16_LAYOUT: number[] = [
+  9, 11, 3, 1,
+  13, 15, 7, 5,
+  12, 14, 6, 4,
+  8, 10, 2, 0,
+];
+
 const SAND_WATER_WANG_TILES: WangTile[] = [
   { tile: 0, corners: [2, 2, 1, 2] },
   { tile: 1, corners: [2, 2, 1, 1] },

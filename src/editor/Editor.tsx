@@ -12,6 +12,7 @@ import type { Map, MapObject, MapTileset } from "../levels/types";
 import { fetchMaps, saveMap, type MapFileEntry } from "./api";
 import {
   GRID16_LABELS,
+  GRID16_LAYOUT,
   GRID9_ROLES,
   GRID9_ROLE_LABELS,
   emptyTerrainMasks,
@@ -1283,12 +1284,21 @@ export function Editor() {
                           ? "3×3 edge/corner grid: pick which tile is used depending on which sides are exposed. Click a cell, then choose its tile below."
                           : "4×4 neighbour grid: pick which tile is used for each connected-neighbour mask (N/E/S/W). Click a cell, then choose its tile below."}
                       </p>
+                      {activeBrush.kind === "grid16" && (
+                        <p className="editor-hint editor-hint-small">
+                          Layout follows the map: N top, S bottom, W left, E right.
+                        </p>
+                      )}
                       <div
                         className={`editor-brush-grid cols-${
                           activeBrush.kind === "grid9" ? "3" : "4"
                         }`}
                       >
-                        {activeBrush.cells.map((tileIndex, idx) => {
+                        {(activeBrush.kind === "grid9"
+                          ? activeBrush.cells.map((_, idx) => idx)
+                          : GRID16_LAYOUT
+                        ).map((idx) => {
+                          const tileIndex = activeBrush.cells[idx];
                           const def = TILESETS.find(
                             (t) => t.source === activeBrush.tileset
                           );
