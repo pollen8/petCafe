@@ -4,12 +4,11 @@ import { FrameIndexPattern } from "../../FrameIndexPattern";
 import { GameObject } from "../../GameObject";
 import { gridCells, isSpaceFee } from "../../helpers/grid";
 import { moveTowards } from "../../helpers/moveTowards";
-import { resoures, type ResourceState } from "../../Resources";
+import { resoures } from "../../Resources";
 import { Sprite } from "../../Sprite";
 import { Vector2 } from "../../Vector2";
 import type { Main } from "../Main/Main";
 import {
-  PICK_UP_DOWN,
   STAND_DOWN,
   STAND_LEFT,
   STAND_RIGHT,
@@ -26,8 +25,6 @@ export class Hero extends GameObject {
   private body: Sprite;
   private lastX: number = Number.NaN;
   private lastY: number = Number.NaN;
-  private itemPickupTime = 0;
-  private itemPickupShell: GameObject | null = null;
 
   constructor(x: number, y: number) {
     super({
@@ -61,27 +58,18 @@ export class Hero extends GameObject {
         standDown: new FrameIndexPattern(STAND_DOWN),
         standRight: new FrameIndexPattern(STAND_RIGHT),
         standLeft: new FrameIndexPattern(STAND_LEFT),
-        pickUpDown: new FrameIndexPattern(PICK_UP_DOWN),
       }),
     });
     this.addChild(this.body);
-
-    events.on("HERO_PICKS_UP_ITEM", this, (data) => {
-      this.onPickUpItem(data);
-    });
   }
 
   public get facing() {
     return this.heroFacing;
   }
 
-  step(delta: number, root: Main) {
+  step(_delta: number, root: Main) {
     if (root.dialogue || root.questLogOpen) {
       this.playStandAnimation();
-      return;
-    }
-    if (this.itemPickupTime > 0) {
-      this.workOnItemPickup(delta);
       return;
     }
     const distance = moveTowards(this, this.destinationPosition, 1);
@@ -99,7 +87,6 @@ export class Hero extends GameObject {
     this.destinationPosition.y = y;
     this.lastX = Number.NaN;
     this.lastY = Number.NaN;
-    this.itemPickupTime = 0;
     this.tryEmitPosition();
   }
 
@@ -189,31 +176,5 @@ export class Hero extends GameObject {
     return (
       nextX < 0 || nextY < 0 || nextX >= levelWidth || nextY >= levelHeight
     );
-  }
-
-  onPickUpItem(data: { image: ResourceState; position: Vector2 }) {
-    // Stop where the hero picked the item up; the pickup animation plays for
-    // 2.5s before movement resumes.
-    this.destinationPosition = this.position.duplicate();
-    this.itemPickupTime = 2500;
-
-    this.itemPickupShell = new GameObject({});
-    this.itemPickupShell.addChild(
-      new Sprite({
-        resource: data.image,
-        position: new Vector2(0, -18),
-        fit: true,
-      })
-    );
-    this.addChild(this.itemPickupShell);
-  }
-
-  workOnItemPickup(delta: number) {
-    this.itemPickupTime -= delta;
-    this.body.animations?.play("pickUpDown");
-    if (this.itemPickupTime <= 0 && this.itemPickupShell) {
-      this.itemPickupShell.destroy();
-      this.itemPickupShell = null;
-    }
   }
 }
