@@ -90,20 +90,23 @@ const makeLoopAnimation = (
 
 export class NPC extends GameObject {
   public readonly variant: string;
-  private readonly customDialogue?: string;
+  public readonly customDialogue?: string;
+  public readonly questId?: string;
 
   constructor(
     x: number,
     y: number,
     variant = "knight",
-    customDialogue?: string
+    customDialogue?: string,
+    questId?: string
   ) {
     super({
       position: new Vector2(x, y),
     });
 
     this.isSolid = true;
-    this.customDialogue = customDialogue;
+    this.customDialogue = customDialogue || undefined;
+    this.questId = questId || undefined;
 
     this.variant = VARIANTS[variant] ? variant : "knight";
     const config = VARIANTS[this.variant];

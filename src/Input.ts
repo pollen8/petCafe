@@ -48,6 +48,11 @@ export class Input {
       if (!e.repeat) events.emit("INTERACT");
       return;
     }
+    if (e.code === "KeyQ") {
+      e.preventDefault();
+      if (!e.repeat) events.emit("TOGGLE_QUEST_LOG");
+      return;
+    }
     const direction = this.getDirection(e.code);
     if (!direction) return;
     e.preventDefault();

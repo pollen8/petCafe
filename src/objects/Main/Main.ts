@@ -8,6 +8,8 @@ import { Inventory } from "../Inventory/Inventory";
 import type { Level } from "../Level/Level";
 import { Hero } from "../Hero/Hero";
 import { NPC } from "../NPC/NPC";
+import { QuestManager } from "../../quests/QuestManager";
+import { drawQuestLog, drawQuestTracker } from "../../quests/QuestHud";
 
 type DialogueState = {
   speaker: string;
@@ -19,7 +21,9 @@ export class Main extends GameObject {
   public level: Level | null = null;
   public camera: Camera;
   public dialogue: DialogueState | null = null;
+  public questLogOpen = false;
   private inventory: Inventory;
+  private questManager: QuestManager;
   private uiTime = 0;
   constructor({ position }: { position: Vector2 }) {
     super({ position });
@@ -27,6 +31,8 @@ export class Main extends GameObject {
     this.input = new Input();
     this.camera = new Camera();
     this.inventory = new Inventory();
+    this.questManager = new QuestManager(this.inventory);
+    this.addChild(this.questManager);
     new Mouse();
   }
   ready() {
@@ -36,9 +42,14 @@ export class Main extends GameObject {
     events.on("INTERACT", this, () => {
       this.handleInteract();
     });
+    events.on("TOGGLE_QUEST_LOG", this, () => {
+      this.questLogOpen = !this.questLogOpen;
+      if (this.questLogOpen) this.dialogue = null;
+    });
   }
   setLevel(levelInstance: Level) {
     this.dialogue = null;
+    this.questLogOpen = false;
     if (this.level) {
       this.level.destroy();
     }
@@ -52,6 +63,10 @@ export class Main extends GameObject {
   }
 
   private handleInteract() {
+    if (this.questLogOpen) {
+      this.questLogOpen = false;
+      return;
+    }
     if (this.dialogue) {
       this.dialogue = null;
       return;
@@ -62,7 +77,9 @@ export class Main extends GameObject {
     if (!npc) return;
     this.dialogue = {
       speaker: npc.displayName,
-      text: npc.randomPhrase(),
+      text: npc.questId
+        ? this.questManager.interact(npc.questId, npc.customDialogue)
+        : npc.randomPhrase(),
     };
   }
 
@@ -118,7 +135,9 @@ export class Main extends GameObject {
       this.inventory.position.x,
       this.inventory.position.y
     );
+    drawQuestTracker(ctx, this.questManager);
     if (this.dialogue) this.drawDialogue(ctx);
+    if (this.questLogOpen) drawQuestLog(ctx, this.questManager);
   }
 
   private drawDialogue(ctx: CanvasRenderingContext2D) {

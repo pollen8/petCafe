@@ -76,7 +76,7 @@ export class Hero extends GameObject {
   }
 
   step(delta: number, root: Main) {
-    if (root.dialogue) {
+    if (root.dialogue || root.questLogOpen) {
       this.playStandAnimation();
       return;
     }

@@ -14,6 +14,7 @@ import { fetchMaps, saveMap, type MapFileEntry } from "./api";
 import { fetchArtList, type ArtEntry } from "../designer/api";
 import { loadCustomObjects, persistCustomObjects } from "./customObjects";
 import { normalizeMapTilesets } from "./normalizeMap";
+import { QUESTS } from "../quests/quests";
 import { TileGeneratorPanel } from "./TileGeneratorPanel";
 import { AppBrand } from "../ui/AppBrand";
 import { FileMenu } from "../ui/FileMenu";
@@ -2457,6 +2458,47 @@ export function Editor() {
                 {selectedObject.variant ? ` (${selectedObject.variant})` : ""}
                 {selectedObject.resource ? ` (${selectedObject.resource})` : ""}
               </p>
+              {selectedObject.type === "NPC" && (
+                <>
+                  <label className="editor-field">
+                    Dialogue override
+                    <input
+                      value={selectedObject.dialogue ?? ""}
+                      onChange={(e) =>
+                        updateSelectedObject({
+                          dialogue: e.target.value || undefined,
+                        })
+                      }
+                    />
+                  </label>
+                  <label className="editor-field">
+                    Quest
+                    <select
+                      value={selectedObject.questId ?? ""}
+                      onChange={(e) =>
+                        updateSelectedObject({
+                          questId: e.target.value || undefined,
+                        })
+                      }
+                    >
+                      <option value="">None</option>
+                      {QUESTS.map((quest) => (
+                        <option key={quest.id} value={quest.id}>
+                          {quest.title} ({quest.id})
+                        </option>
+                      ))}
+                      {selectedObject.questId &&
+                        !QUESTS.some(
+                          (quest) => quest.id === selectedObject.questId
+                        ) && (
+                          <option value={selectedObject.questId}>
+                            {selectedObject.questId} (unknown quest)
+                          </option>
+                        )}
+                    </select>
+                  </label>
+                </>
+              )}
               {selectedObject.type === "Exit" && (
                 <div className="editor-portal-config">
                   <h4>Portal destination</h4>

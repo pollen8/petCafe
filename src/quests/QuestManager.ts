@@ -1,0 +1,168 @@
+import { events } from "../Events";
+import { GameObject } from "../GameObject";
+import type { Inventory } from "../objects/Inventory/Inventory";
+import { Vector2 } from "../Vector2";
+import {
+  QUESTS,
+  type QuestDef,
+  type QuestProgress,
+  type QuestStatus,
+} from "./quests";
+
+type QuestNotice = {
+  text: string;
+  remaining: number;
+};
+
+export class QuestManager extends GameObject {
+  private readonly defs = new Map<string, QuestDef>(
+    QUESTS.map((quest) => [quest.id, quest])
+  );
+  private readonly inventory: Inventory;
+  private readonly active = new Set<string>();
+  private readonly completed = new Set<string>();
+  private readonly progressKeys = new Map<string, string>();
+  private notice: QuestNotice | null = null;
+
+  constructor(inventory: Inventory) {
+    super({ position: new Vector2(0, 0) });
+    this.inventory = inventory;
+    events.on("HERO_PICKS_UP_ITEM", this, () => {
+      this.refreshActiveProgress();
+    });
+  }
+
+  step(delta: number) {
+    if (!this.notice) return;
+    this.notice.remaining -= delta;
+    if (this.notice.remaining <= 0) this.notice = null;
+  }
+
+  getNoticeText(): string | null {
+    return this.notice?.text ?? null;
+  }
+
+  private setNotice(text: string, duration = 2600) {
+    this.notice = { text, remaining: duration };
+  }
+
+  private progressKey(progress: QuestProgress): string {
+    return progress.objectives
+      .map((objective) => `${objective.id}:${objective.current}`)
+      .join("|");
+  }
+
+  private buildProgress(def: QuestDef): QuestProgress {
+    const isCompleted = this.completed.has(def.id);
+    const isActive = this.active.has(def.id);
+    const status: QuestStatus = isCompleted
+      ? "completed"
+      : isActive
+        ? "active"
+        : "not-started";
+    const objectives = def.objectives.map((objective) => {
+      const current = isCompleted
+        ? objective.required
+        : Math.min(
+            objective.required,
+            this.inventory.countItemsByName(objective.itemNames)
+          );
+      return {
+        id: objective.id,
+        label: objective.label,
+        current,
+        required: objective.required,
+        done: current >= objective.required,
+      };
+    });
+    return {
+      id: def.id,
+      title: def.title,
+      description: def.description,
+      giver: def.giver,
+      status,
+      objectives,
+      readyToTurnIn:
+        status === "active" && objectives.every((objective) => objective.done),
+    };
+  }
+
+  getProgress(id: string): QuestProgress | null {
+    const def = this.defs.get(id);
+    return def ? this.buildProgress(def) : null;
+  }
+
+  getAllQuests(): QuestProgress[] {
+    return QUESTS.map((quest) => this.buildProgress(quest));
+  }
+
+  getActiveQuests(): QuestProgress[] {
+    return this.getAllQuests().filter((quest) => quest.status === "active");
+  }
+
+  acceptQuest(id: string, offerText?: string): string | null {
+    const def = this.defs.get(id);
+    if (!def) return null;
+    if (this.active.has(id) || this.completed.has(id)) return null;
+    this.active.add(id);
+    const progress = this.buildProgress(def);
+    this.progressKeys.set(id, this.progressKey(progress));
+    this.setNotice(`New quest: ${def.title}`);
+    events.emit("QUEST_ACCEPTED", progress);
+    return offerText || def.offerText;
+  }
+
+  private refreshActiveProgress() {
+    for (const id of this.active) {
+      const def = this.defs.get(id);
+      if (!def) continue;
+      const progress = this.buildProgress(def);
+      const key = this.progressKey(progress);
+      if (this.progressKeys.get(id) === key) continue;
+      this.progressKeys.set(id, key);
+      events.emit("QUEST_PROGRESS", progress);
+      if (progress.readyToTurnIn) {
+        this.setNotice(`Quest ready: return to ${def.giver}`);
+        events.emit("QUEST_READY", progress);
+      }
+    }
+  }
+
+  interact(id: string, offerText?: string): string {
+    const def = this.defs.get(id);
+    if (!def) return offerText ?? "";
+    if (this.completed.has(id)) return def.completedText;
+    if (!this.active.has(id)) {
+      return this.acceptQuest(id, offerText) ?? offerText ?? def.offerText;
+    }
+    const progress = this.buildProgress(def);
+    if (!progress.readyToTurnIn) {
+      const missing = progress.objectives
+        .filter((objective) => !objective.done)
+        .map(
+          (objective) =>
+            `${objective.label.toLowerCase()} ${objective.current}/${objective.required}`
+        )
+        .join(", ");
+      return `${def.giver} still needs ${missing}.`;
+    }
+    for (const objective of def.objectives) {
+      if (
+        !this.inventory.removeItemsByName(
+          objective.itemNames,
+          objective.required
+        )
+      ) {
+        return `${def.giver} is not ready to trade yet.`;
+      }
+    }
+    this.active.delete(id);
+    this.completed.add(id);
+    this.progressKeys.delete(id);
+    const completedProgress = this.buildProgress(def);
+    this.setNotice(`Quest complete: ${def.title}`, 3200);
+    events.emit("QUEST_PROGRESS", completedProgress);
+    events.emit("QUEST_COMPLETED", completedProgress);
+    return def.turnInText;
+  }
+}

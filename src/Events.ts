@@ -10,7 +10,12 @@ export type EventName =
   | "HERO_PORTAL"
   | "CHANGE_LEVEL"
   | "CAMERA_VIEWPORT"
-  | "INTERACT";
+  | "INTERACT"
+  | "TOGGLE_QUEST_LOG"
+  | "QUEST_ACCEPTED"
+  | "QUEST_PROGRESS"
+  | "QUEST_READY"
+  | "QUEST_COMPLETED";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type CallBackFunction = (argg?: any) => void;
