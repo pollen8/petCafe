@@ -1,5 +1,6 @@
 import { TILESETS } from "../levels/catalog";
 import type { Map, TerrainData } from "../levels/types";
+import { normalizeMapTilesets } from "./normalizeMap";
 
 export type PaintLayer = "background" | "backgroundDecoration" | "foreground";
 
@@ -901,16 +902,39 @@ export function recomputeBrushCells(
   cells: { x: number; y: number }[],
   override: BrushCellOverride | null = null
 ): Map {
-  const { width, height } = map;
-  const layerArr = map.layers[layer].slice();
-  let tilesets = map.tilesets;
+  const normalizedMap = normalizeMapTilesets(map);
+  const { width, height } = normalizedMap;
+  const layerArr = normalizedMap.layers[layer].slice();
+  let tilesets = normalizedMap.tilesets;
   let tilesetsChanged = false;
   let tilesChanged = false;
 
   const ensureTileset = (source: string): Map["tilesets"][number] | null => {
-    const existing = tilesets.find((t) => t.source === source);
-    if (existing) return existing;
     const def = TILESETS.find((t) => t.source === source);
+    const existingIndex = tilesets.findIndex((t) => t.source === source);
+    if (existingIndex >= 0) {
+      const existing = tilesets[existingIndex];
+      if (!def) return existing;
+      const normalized: Map["tilesets"][number] = {
+        ...existing,
+        tilewidth: def.tilewidth,
+        tileheight: def.tileheight,
+        columns: def.columns,
+        tilecount: def.columns * def.rows,
+      };
+      if (
+        normalized.tilewidth !== existing.tilewidth ||
+        normalized.tileheight !== existing.tileheight ||
+        normalized.columns !== existing.columns ||
+        normalized.tilecount !== existing.tilecount
+      ) {
+        tilesets = tilesets.map((t, i) =>
+          i === existingIndex ? normalized : t
+        );
+        tilesetsChanged = true;
+      }
+      return normalized;
+    }
     if (!def) return null;
     const nextGid = tilesets.reduce(
       (max, t) => Math.max(max, t.firstgid + t.tilecount),
@@ -969,10 +993,10 @@ export function recomputeBrushCells(
     }
   }
 
-  if (!tilesChanged && !tilesetsChanged) return map;
+  if (!tilesChanged && !tilesetsChanged) return normalizedMap;
   return {
-    ...map,
-    layers: { ...map.layers, [layer]: layerArr },
+    ...normalizedMap,
+    layers: { ...normalizedMap.layers, [layer]: layerArr },
     tilesets,
   };
 }

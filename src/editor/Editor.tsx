@@ -10,6 +10,7 @@ import {
 } from "../levels/catalog";
 import type { Map, MapObject, MapTileset } from "../levels/types";
 import { fetchMaps, saveMap, type MapFileEntry } from "./api";
+import { normalizeMapTilesets } from "./normalizeMap";
 import {
   GRID16_LABELS,
   GRID16_LAYOUT,
@@ -126,7 +127,7 @@ function cloneMap(map: Map): Map {
     while (copy.length < size) copy.push(0);
     return copy;
   };
-  return {
+  return normalizeMapTilesets({
     id: map.id,
     width: map.width,
     height: map.height,
@@ -144,7 +145,7 @@ function cloneMap(map: Map): Map {
     tilesets: Array.isArray(map.tilesets)
       ? map.tilesets.map((t) => ({ ...t }))
       : [],
-  };
+  });
 }
 
 function collisionKey(x: number, y: number) {
