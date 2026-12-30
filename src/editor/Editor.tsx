@@ -72,6 +72,7 @@ type EditorDialog =
 
 type Tool =
   | "paint"
+  | "fill"
   | "brush"
   | "erase"
   | "collision"
@@ -406,7 +407,7 @@ export function Editor() {
       baseKeyRef.current = baseRenderKey;
     }
     let previewTile: SelectedTile | null =
-      tool === "paint" && selectedTile
+      (tool === "paint" || tool === "fill") && selectedTile
         ? { source: selectedTile.source, localIndex: selectedTile.localIndex }
         : null;
     if (tool === "brush" && hoverCell && activeBrush) {
@@ -824,6 +825,167 @@ export function Editor() {
     });
   }
 
+  function fillAt(cx: number, cy: number, erase: boolean) {
+    if (!map) return;
+    const tile = selectedTile;
+    if (!erase && !tile) {
+      setStatus("Pick a tile before filling an area");
+      return;
+    }
+    const def = tile
+      ? TILESETS.find((t) => t.source === tile.source) ?? null
+      : null;
+    if (!erase && (!tile || !def)) return;
+
+    const width = map.width;
+    const height = map.height;
+    if (cx < 0 || cy < 0 || cx >= width || cy >= height) return;
+    const layerArr = map.layers[layer];
+    const startIndex = cy * width + cx;
+    const startValue = layerArr[startIndex];
+
+    const existingTs = tile
+      ? findTilesetBySource(map.tilesets, tile.source)
+      : undefined;
+    let fillValue = 0;
+    if (!erase && tile && def) {
+      const firstgid =
+        existingTs?.firstgid ??
+        map.tilesets.reduce(
+          (max, t) => Math.max(max, t.firstgid + t.tilecount),
+          1
+        );
+      fillValue = firstgid + tile.localIndex;
+    }
+    if (startValue === fillValue) {
+      setStatus(
+        erase
+          ? "Area is already empty"
+          : "Area is already filled with this tile"
+      );
+      return;
+    }
+
+    const pending = [startIndex];
+    const visited = new Set<number>(pending);
+    const filled: number[] = [];
+    while (pending.length > 0) {
+      const index = pending.pop()!;
+      if (layerArr[index] !== startValue) continue;
+      filled.push(index);
+      const x = index % width;
+      const y = Math.floor(index / width);
+      if (x > 0) {
+        const n = index - 1;
+        if (!visited.has(n) && layerArr[n] === startValue) {
+          visited.add(n);
+          pending.push(n);
+        }
+      }
+      if (x < width - 1) {
+        const n = index + 1;
+        if (!visited.has(n) && layerArr[n] === startValue) {
+          visited.add(n);
+          pending.push(n);
+        }
+      }
+      if (y > 0) {
+        const n = index - width;
+        if (!visited.has(n) && layerArr[n] === startValue) {
+          visited.add(n);
+          pending.push(n);
+        }
+      }
+      if (y < height - 1) {
+        const n = index + width;
+        if (!visited.has(n) && layerArr[n] === startValue) {
+          visited.add(n);
+          pending.push(n);
+        }
+      }
+    }
+    if (filled.length === 0) return;
+
+    const maskKeysToClear: string[] = [];
+    const affectedKeys = new Set<string>();
+    for (const index of filled) {
+      const x = index % width;
+      const y = Math.floor(index / width);
+      const key = `${x},${y}`;
+      if (masksRef.current[layer][key]) {
+        maskKeysToClear.push(key);
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            affectedKeys.add(`${x + dx},${y + dy}`);
+          }
+        }
+      }
+    }
+
+    pushHistory();
+    let nextMasks = masksRef.current;
+    if (maskKeysToClear.length > 0) {
+      nextMasks = {
+        ...masksRef.current,
+        [layer]: { ...masksRef.current[layer] },
+      };
+      for (const key of maskKeysToClear) delete nextMasks[layer][key];
+      masksRef.current = nextMasks;
+    }
+    const affected = [...affectedKeys].map((key) => {
+      const [x, y] = key.split(",").map(Number);
+      return { x, y };
+    });
+
+    setMap((prev) => {
+      if (!prev) return prev;
+      let next = prev;
+      if (!erase && tile && def && !findTilesetBySource(next.tilesets, tile.source)) {
+        const nextGid = next.tilesets.reduce(
+          (max, t) => Math.max(max, t.firstgid + t.tilecount),
+          1
+        );
+        const ts: MapTileset = {
+          source: def.source,
+          firstgid: nextGid,
+          tilewidth: def.tilewidth,
+          tileheight: def.tileheight,
+          tilecount: def.columns * def.rows,
+          columns: def.columns,
+        };
+        next = {
+          ...next,
+          tilesets: [...next.tilesets, ts].sort(
+            (a, b) => b.firstgid - a.firstgid
+          ),
+        };
+      }
+      const nextLayers = { ...next.layers };
+      const arr = [...nextLayers[layer]];
+      for (const index of filled) arr[index] = fillValue;
+      nextLayers[layer] = arr;
+      next = { ...next, layers: nextLayers };
+      if (affected.length > 0) {
+        next = recomputeBrushCells(
+          next,
+          nextMasks,
+          layer,
+          brushes,
+          affected,
+          null
+        );
+      }
+      return next;
+    });
+
+    const countLabel = `${filled.length} tile${filled.length === 1 ? "" : "s"}`;
+    setStatus(
+      erase
+        ? `Cleared ${countLabel}`
+        : `Filled ${countLabel} with ${tile!.source} #${tile!.localIndex}`
+    );
+  }
+
   function brushAt(
     cx: number,
     cy: number,
@@ -948,6 +1110,11 @@ export function Editor() {
       const erase = e.button === 2;
       paintModeRef.current = erase ? "brush-erase" : "brush";
       brushAt(cx, cy, erase, true);
+      return;
+    }
+
+    if (tool === "fill") {
+      fillAt(cx, cy, e.button === 2);
       return;
     }
 
@@ -1621,6 +1788,7 @@ export function Editor() {
               {(
                 [
                   ["paint", "Paint tile"],
+                  ["fill", "Fill area"],
                   ["brush", "Brush (edges)"],
                   ["erase", "Erase"],
                   ["collision", "Collision"],
@@ -1706,7 +1874,7 @@ export function Editor() {
             </section>
           )}
 
-          {tool === "paint" && (
+          {(tool === "paint" || tool === "fill") && (
             <section>
               <h4>Tiles</h4>
               <div className="editor-tileset-tabs">
@@ -1743,7 +1911,7 @@ export function Editor() {
                             source: palette.def.source,
                             localIndex: idx,
                           });
-                          setTool("paint");
+                          if (tool !== "fill") setTool("paint");
                         }}
                       >
                         <span
