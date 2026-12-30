@@ -10,6 +10,8 @@ export type MapObject = {
   height: number;
   /** NPC variant: "knight" | "bunny" | "bobin" */
   variant?: string;
+  /** Optional fixed dialogue for this NPC (overrides the variant's random phrases) */
+  dialogue?: string;
   /** Resource key in Resources.ts (generic Pickup) */
   resource?: string;
   /** Designer art name for custom Sprite/Pickup objects: /art/<art>.png */

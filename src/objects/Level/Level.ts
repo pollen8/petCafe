@@ -118,7 +118,8 @@ export class Level extends GameObject {
           new NPC(
             gridCells(Math.floor(item.x / 16)),
             gridCells(Math.floor(item.y / 16)),
-            item.variant
+            item.variant,
+            item.dialogue
           )
         );
       }

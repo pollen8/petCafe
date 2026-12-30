@@ -90,13 +90,20 @@ const makeLoopAnimation = (
 
 export class NPC extends GameObject {
   public readonly variant: string;
+  private readonly customDialogue?: string;
 
-  constructor(x: number, y: number, variant = "knight") {
+  constructor(
+    x: number,
+    y: number,
+    variant = "knight",
+    customDialogue?: string
+  ) {
     super({
       position: new Vector2(x, y),
     });
 
     this.isSolid = true;
+    this.customDialogue = customDialogue;
 
     this.variant = VARIANTS[variant] ? variant : "knight";
     const config = VARIANTS[this.variant];
@@ -130,6 +137,7 @@ export class NPC extends GameObject {
   }
 
   randomPhrase(): string {
+    if (this.customDialogue) return this.customDialogue;
     const phrases =
       NPC_DIALOGUE[this.variant]?.phrases ?? NPC_DIALOGUE.knight.phrases;
     return phrases[Math.floor(Math.random() * phrases.length)];
