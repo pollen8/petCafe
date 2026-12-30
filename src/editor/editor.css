@@ -301,6 +301,18 @@
   box-shadow: 0 0 0 1px #e5a84b inset;
 }
 
+.editor-brush-cell-has-inner::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #c084fc;
+  box-shadow: 0 0 0 1px rgba(7, 11, 17, 0.85);
+}
+
 .editor-brush-cell-pattern {
   cursor: default;
 }
@@ -389,6 +401,52 @@
   gap: 6px;
   font-size: 11px;
   margin-bottom: 5px;
+}
+
+.editor-brush-inner {
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed #303541;
+}
+
+.editor-brush-variants {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin: 4px 0 6px;
+}
+
+.editor-brush-variant {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 2px;
+  background: #171a20;
+  border: 1px solid #333947;
+  border-radius: 3px;
+  color: #9aa3b5;
+  cursor: pointer;
+}
+
+.editor-brush-variant:hover {
+  border-color: #5b6b8a;
+}
+
+.editor-brush-variant.active {
+  border-color: #e5a84b;
+  box-shadow: 0 0 0 1px #e5a84b inset;
+}
+
+.editor-brush-variant em {
+  font-style: normal;
+  font-size: 9px;
+  line-height: 1.1;
+  max-width: 46px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .editor-brush-picker {

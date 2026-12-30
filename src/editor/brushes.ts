@@ -36,6 +36,12 @@ export type Grid16Brush = {
    * bit 0 = N connected, bit 1 = E connected, bit 2 = S connected, bit 3 = W connected
    */
   cells: (number | null)[];
+  /**
+   * Optional concave-corner overrides keyed `${orthMask}:${cornerMask}`.
+   * corner bits: NW=1, NE=2, SE=4, SW=8. A corner bit is set when both
+   * adjacent neighbours are terrain and the diagonal cell is empty.
+   */
+  innerCells?: Record<string, number | null>;
   builtin: boolean;
 };
 
@@ -111,6 +117,39 @@ export const GRID16_LABELS: string[] = Array.from(
     return parts.length ? parts.join("+") : "isolated";
   }
 );
+
+export const GRID16_CORNER_LABELS: { bit: number; label: string }[] = [
+  { bit: 1, label: "NW" },
+  { bit: 2, label: "NE" },
+  { bit: 4, label: "SE" },
+  { bit: 8, label: "SW" },
+];
+
+export function grid16EligibleCornerBits(orthMask: number): number[] {
+  const bits: number[] = [];
+  if (orthMask & 1 && orthMask & 8) bits.push(1);
+  if (orthMask & 1 && orthMask & 2) bits.push(2);
+  if (orthMask & 4 && orthMask & 2) bits.push(4);
+  if (orthMask & 4 && orthMask & 8) bits.push(8);
+  return bits;
+}
+
+export function grid16InnerVariants(orthMask: number): number[] {
+  return grid16EligibleCornerBits(orthMask).reduce<number[]>(
+    (variants, bit) => [
+      ...variants,
+      ...variants.map((variant) => variant | bit),
+    ],
+    [0]
+  );
+}
+
+export function grid16CornerLabel(cornerMask: number): string {
+  if (cornerMask === 0) return "full";
+  return GRID16_CORNER_LABELS.filter((c) => cornerMask & c.bit)
+    .map((c) => c.label)
+    .join("+");
+}
 
 /**
  * Spatial display order for the 16 neighbour masks (4x4):
@@ -212,6 +251,40 @@ export const PRESET_BRUSHES: BrushDef[] = [
     // Masks: N=1,E=2,S=4,W=8 connected neighbours. Uses the expanded grass
     // tileset rows for isolated cells, 3-exposed-side caps and corridors.
     cells: [9, 10, 11, 6, 12, 14, 0, 3, 13, 8, 15, 7, 2, 5, 1, 4],
+    // Concave inner-corner variants for missing diagonal neighbours.
+    innerCells: {
+      "3:2": 18,
+      "6:4": 19,
+      "7:2": 20,
+      "7:4": 21,
+      "7:6": 22,
+      "9:1": 23,
+      "11:1": 24,
+      "11:2": 25,
+      "11:3": 26,
+      "12:8": 27,
+      "13:1": 28,
+      "13:8": 29,
+      "13:9": 30,
+      "14:4": 31,
+      "14:8": 32,
+      "14:12": 33,
+      "15:1": 34,
+      "15:2": 35,
+      "15:3": 36,
+      "15:4": 37,
+      "15:5": 38,
+      "15:6": 39,
+      "15:7": 40,
+      "15:8": 41,
+      "15:9": 42,
+      "15:10": 43,
+      "15:11": 44,
+      "15:12": 45,
+      "15:13": 46,
+      "15:14": 47,
+      "15:15": 48,
+    },
     builtin: true,
   },
   {
@@ -279,11 +352,28 @@ function isGridBrushShape(value: unknown): value is GridBrush {
   if (!Array.isArray(value.cells)) return false;
   const expected = value.kind === "grid9" ? 9 : 16;
   if (value.cells.length !== expected) return false;
-  return value.cells.every(
-    (c) =>
-      c === null ||
-      (typeof c === "number" && Number.isInteger(c) && c >= 0)
-  );
+  if (
+    !value.cells.every(
+      (c) =>
+        c === null ||
+        (typeof c === "number" && Number.isInteger(c) && c >= 0)
+    )
+  ) {
+    return false;
+  }
+  if (value.kind === "grid16" && value.innerCells !== undefined) {
+    if (!isRecord(value.innerCells)) return false;
+    for (const [key, tile] of Object.entries(value.innerCells)) {
+      if (!/^\d+:\d+$/.test(key)) return false;
+      if (
+        tile !== null &&
+        !(typeof tile === "number" && Number.isInteger(tile) && tile >= 0)
+      ) {
+        return false;
+      }
+    }
+  }
+  return true;
 }
 
 export function loadBrushDefs(): BrushDef[] {
@@ -296,6 +386,10 @@ export function loadBrushDefs(): BrushDef[] {
         saved = parsed.filter(isGridBrushShape).map((b) => ({
           ...b,
           cells: b.cells.slice(),
+          innerCells:
+            b.kind === "grid16" && b.innerCells
+              ? { ...b.innerCells }
+              : undefined,
           builtin: Boolean(b.builtin),
         }));
       }
@@ -307,7 +401,25 @@ export function loadBrushDefs(): BrushDef[] {
   const merged = PRESET_BRUSHES.map((preset) => {
     if (preset.kind === "wang") return preset;
     const override = savedById.get(preset.id);
-    return override ? { ...override, builtin: true } : preset;
+    if (!override) return preset;
+    if (preset.kind === "grid16" && override.kind === "grid16") {
+      return {
+        ...preset,
+        ...override,
+        cells: override.cells,
+        innerCells: override.innerCells ?? preset.innerCells,
+        builtin: true,
+      };
+    }
+    if (preset.kind === "grid9" && override.kind === "grid9") {
+      return {
+        ...preset,
+        ...override,
+        cells: override.cells,
+        builtin: true,
+      };
+    }
+    return preset;
   });
   const customs = saved.filter(
     (b) => !PRESET_BRUSHES.some((preset) => preset.id === b.id)
@@ -368,7 +480,9 @@ function brushMatchesTile(brush: BrushDef, localIndex: number): boolean {
     if (!match) return false;
     return match.corners.some((c) => c === brush.fillColor);
   }
-  return brush.cells.includes(localIndex);
+  if (brush.cells.includes(localIndex)) return true;
+  if (brush.kind !== "grid16" || !brush.innerCells) return false;
+  return Object.values(brush.innerCells).includes(localIndex);
 }
 
 function findTilesetForTile(
@@ -626,6 +740,15 @@ export function pickGrid16Tile(
   if (isTerrain(x + 1, y)) mask |= 2;
   if (isTerrain(x, y + 1)) mask |= 4;
   if (isTerrain(x - 1, y)) mask |= 8;
+  let innerMask = 0;
+  if (mask & 1 && mask & 8 && !isTerrain(x - 1, y - 1)) innerMask |= 1;
+  if (mask & 1 && mask & 2 && !isTerrain(x + 1, y - 1)) innerMask |= 2;
+  if (mask & 4 && mask & 2 && !isTerrain(x + 1, y + 1)) innerMask |= 4;
+  if (mask & 4 && mask & 8 && !isTerrain(x - 1, y + 1)) innerMask |= 8;
+  if (innerMask !== 0) {
+    const inner = brush.innerCells?.[`${mask}:${innerMask}`];
+    if (inner !== null && inner !== undefined) return inner;
+  }
   const direct = brush.cells[mask];
   if (direct !== null && direct !== undefined) return direct;
   const fallback = brush.cells.find((c) => c !== null && c !== undefined);
