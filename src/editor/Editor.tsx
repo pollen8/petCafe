@@ -3,6 +3,7 @@ import {
   DEFAULT_NEW_MAP_TILESETS,
   PLACEABLES,
   TILESETS,
+  registerTilesetDef,
   findPlaceable,
   findPlaceableForObject,
   type PlaceableDef,
@@ -11,11 +12,13 @@ import {
 import type { Map, MapObject, MapTileset } from "../levels/types";
 import { fetchMaps, saveMap, type MapFileEntry } from "./api";
 import { normalizeMapTilesets } from "./normalizeMap";
+import { TileGeneratorPanel } from "./TileGeneratorPanel";
 import {
   GRID16_LABELS,
   GRID16_LAYOUT,
   GRID9_ROLES,
   GRID9_ROLE_LABELS,
+  createGeneratedGridBrush,
   emptyTerrainMasks,
   findBrush,
   findPresetBrush,
@@ -55,7 +58,8 @@ type Tool =
   | "erase"
   | "collision"
   | "object"
-  | "select";
+  | "select"
+  | "generator";
 
 type LayerName = PaintLayer;
 
@@ -229,6 +233,7 @@ export function Editor() {
   const [newHeight, setNewHeight] = useState(20);
   const [images, setImages] = useState<Record<string, HTMLImageElement>>({});
   const [imagesReady, setImagesReady] = useState(false);
+  const [imagesVersion, setImagesVersion] = useState(0);
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
 
@@ -357,6 +362,7 @@ export function Editor() {
         zoom,
         show,
         ready: imagesReady,
+        imagesVersion,
       })
     : "";
 
@@ -406,6 +412,7 @@ export function Editor() {
     show,
     images,
     imagesReady,
+    imagesVersion,
     baseRenderKey,
     selectedObjectIndex,
     hoverCell,
@@ -998,6 +1005,32 @@ export function Editor() {
   redoRef.current = redo;
   selectedIndexRef.current = selectedObjectIndex;
 
+  function handleGeneratedTilesetCreated(
+    tileset: TilesetDef,
+    label: string,
+    imageDataUrl: string
+  ) {
+    registerTilesetDef(tileset);
+    const brush = createGeneratedGridBrush(tileset.source, label);
+    updateBrushes([
+      ...brushes.filter((b) => b.id !== brush.id),
+      brush,
+    ]);
+    setSelectedSource(tileset.source);
+    setSelectedTile(null);
+    setSelectedBrushId(brush.id);
+    loadImage(imageDataUrl)
+      .then((image) => {
+        setImages((prev) => ({ ...prev, [tileset.image]: image }));
+        setImagesVersion((v) => v + 1);
+      })
+      .catch((err: unknown) => {
+        setStatus(
+          `Saved tileset, but failed to load preview image: ${String(err)}`
+        );
+      });
+  }
+
   const palette = tilePalette(selectedSource);
   const selectedObject =
     map && selectedObjectIndex !== null
@@ -1087,6 +1120,7 @@ export function Editor() {
                   ["collision", "Collision"],
                   ["object", "Place object"],
                   ["select", "Select / move"],
+                  ["generator", "Tile generator"],
                 ] as [Tool, string][]
               ).map(([value, label]) => (
                 <button
@@ -1155,6 +1189,16 @@ export function Editor() {
               behind, after background. Foreground draws in front of the hero.
             </p>
           </section>
+
+          {tool === "generator" && (
+            <section>
+              <h4>Tile generator</h4>
+              <TileGeneratorPanel
+                onCreated={handleGeneratedTilesetCreated}
+                onStatus={setStatus}
+              />
+            </section>
+          )}
 
           {tool === "paint" && (
             <section>

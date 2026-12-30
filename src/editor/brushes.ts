@@ -1,4 +1,4 @@
-import { TILESETS } from "../levels/catalog";
+import { GENERATED_TILESETS, TILESETS } from "../levels/catalog";
 import type { Map, TerrainData } from "../levels/types";
 import { normalizeMapTilesets } from "./normalizeMap";
 
@@ -242,49 +242,69 @@ function filterWangTiles(
   );
 }
 
+export const GRID16_BASE_CELLS: (number | null)[] = [
+  9, 10, 11, 6, 12, 14, 0, 3, 13, 8, 15, 7, 2, 5, 1, 4,
+];
+
+export const GRID16_INNER_CELLS: Record<string, number | null> = {
+  "3:2": 18,
+  "6:4": 19,
+  "7:2": 20,
+  "7:4": 21,
+  "7:6": 22,
+  "9:1": 23,
+  "11:1": 24,
+  "11:2": 25,
+  "11:3": 26,
+  "12:8": 27,
+  "13:1": 28,
+  "13:8": 29,
+  "13:9": 30,
+  "14:4": 31,
+  "14:8": 32,
+  "14:12": 33,
+  "15:1": 34,
+  "15:2": 35,
+  "15:3": 36,
+  "15:4": 37,
+  "15:5": 38,
+  "15:6": 39,
+  "15:7": 40,
+  "15:8": 41,
+  "15:9": 42,
+  "15:10": 43,
+  "15:11": 44,
+  "15:12": 45,
+  "15:13": 46,
+  "15:14": 47,
+  "15:15": 48,
+};
+
+export function createGeneratedGridBrush(
+  source: string,
+  label: string
+): Grid16Brush {
+  return {
+    kind: "grid16",
+    id: `generated-${source}-16`,
+    label: `${label} (4×4)`,
+    tileset: source,
+    cells: GRID16_BASE_CELLS.slice(),
+    innerCells: { ...GRID16_INNER_CELLS },
+    builtin: false,
+  };
+}
+
 export const PRESET_BRUSHES: BrushDef[] = [
   {
     kind: "grid16",
     id: "grass-patch-16",
     label: "Grass patch (4×4)",
     tileset: "grass",
-    // Masks: N=1,E=2,S=4,W=8 connected neighbours. Uses the expanded grass
-    // tileset rows for isolated cells, 3-exposed-side caps and corridors.
-    cells: [9, 10, 11, 6, 12, 14, 0, 3, 13, 8, 15, 7, 2, 5, 1, 4],
-    // Concave inner-corner variants for missing diagonal neighbours.
-    innerCells: {
-      "3:2": 18,
-      "6:4": 19,
-      "7:2": 20,
-      "7:4": 21,
-      "7:6": 22,
-      "9:1": 23,
-      "11:1": 24,
-      "11:2": 25,
-      "11:3": 26,
-      "12:8": 27,
-      "13:1": 28,
-      "13:8": 29,
-      "13:9": 30,
-      "14:4": 31,
-      "14:8": 32,
-      "14:12": 33,
-      "15:1": 34,
-      "15:2": 35,
-      "15:3": 36,
-      "15:4": 37,
-      "15:5": 38,
-      "15:6": 39,
-      "15:7": 40,
-      "15:8": 41,
-      "15:9": 42,
-      "15:10": 43,
-      "15:11": 44,
-      "15:12": 45,
-      "15:13": 46,
-      "15:14": 47,
-      "15:15": 48,
-    },
+    // Masks: N=1,E=2,S=4,W=8 connected neighbours. Shared 3x17 sheet layout
+    // with the tile generator: outer edges/corners, caps and inner corners.
+    cells: GRID16_BASE_CELLS.slice(),
+    innerCells: { ...GRID16_INNER_CELLS },
     builtin: true,
   },
   {
@@ -424,7 +444,14 @@ export function loadBrushDefs(): BrushDef[] {
   const customs = saved.filter(
     (b) => !PRESET_BRUSHES.some((preset) => preset.id === b.id)
   );
-  return [...merged, ...customs];
+  const result = [...merged, ...customs];
+  for (const def of GENERATED_TILESETS) {
+    if (result.some((b) => b.tileset === def.source && b.kind === "grid16")) {
+      continue;
+    }
+    result.push(createGeneratedGridBrush(def.source, def.source));
+  }
+  return result;
 }
 
 export function persistBrushDefs(brushes: BrushDef[]): void {

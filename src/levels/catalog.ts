@@ -1,3 +1,7 @@
+import { GENERATED_TILESETS } from "./generatedTilesets";
+
+export { GENERATED_TILESETS };
+
 /**
  * Catalog of things the map editor can place.
  *
@@ -48,7 +52,7 @@ export type PlaceableDef = {
   height: number;
 };
 
-export const TILESETS: TilesetDef[] = [
+const BUILTIN_TILESETS: TilesetDef[] = [
   {
     source: "grass",
     image: "/tiles/grass.png",
@@ -108,6 +112,21 @@ export const TILESETS: TilesetDef[] = [
     rows: 3,
   },
 ];
+
+export const TILESETS: TilesetDef[] = [
+  ...BUILTIN_TILESETS,
+  ...GENERATED_TILESETS.map((def) => ({ ...def })),
+];
+
+export function isBuiltinTilesetSource(source: string): boolean {
+  return BUILTIN_TILESETS.some((def) => def.source === source);
+}
+
+export function registerTilesetDef(def: TilesetDef): void {
+  const existing = TILESETS.findIndex((t) => t.source === def.source);
+  if (existing >= 0) TILESETS[existing] = { ...def };
+  else TILESETS.push({ ...def });
+}
 
 /** Tileset sources that are only used for collision data, not painted tiles */
 export const NON_PAINTABLE_SOURCES = new Set(["collision"]);
