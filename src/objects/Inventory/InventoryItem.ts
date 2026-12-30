@@ -58,11 +58,11 @@ export class InventoryItem extends Sprite {
     const centerX = drawPosX + layout.offsetX + layout.drawWidth / 2;
     const bottomY = drawPosY + layout.offsetY + layout.drawHeight;
     ctx.save();
-    ctx.font = "bold 6px monospace";
+    ctx.font = "bold 4px monospace";
     ctx.textAlign = "center";
     ctx.textBaseline = "bottom";
     ctx.lineJoin = "round";
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 1;
     ctx.strokeStyle = "rgba(0, 0, 0, 0.9)";
     ctx.strokeText(label, centerX, bottomY);
     ctx.fillStyle = "#ffffff";
