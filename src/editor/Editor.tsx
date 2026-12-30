@@ -613,6 +613,20 @@ export function Editor() {
     return true;
   }
 
+  function handleClearMap() {
+    if (!map) return;
+    pushHistory();
+    const cleared = makeEmptyMap(map.id, map.width, map.height);
+    masksRef.current = emptyTerrainMasks();
+    paintModeRef.current = null;
+    dragObjectRef.current = null;
+    setSelectedObjectIndex(null);
+    setMap(cleared);
+    setStatus(
+      `Cleared ${filePath || map.id} — all tiles and objects removed (Undo to restore)`
+    );
+  }
+
   async function saveMapTo(filePathInput: string): Promise<boolean> {
     if (!map) return false;
     const file = filePathInput.trim();
@@ -1295,6 +1309,13 @@ export function Editor() {
         </button>
         <button onClick={redo} disabled={!canRedo} title="Redo (Ctrl+Y)">
           Redo
+        </button>
+        <button
+          onClick={handleClearMap}
+          disabled={!map}
+          title="Clear all tiles, objects and collision"
+        >
+          Clear
         </button>
         <span className="editor-sep" />
         <label>
