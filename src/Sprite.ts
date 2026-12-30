@@ -1,4 +1,5 @@
 import type { Animations } from "./Animations";
+import { drawFittedImage } from "./drawFittedImage";
 import { events } from "./Events";
 import { GameObject } from "./GameObject";
 import type { ResourceState } from "./Resources";
@@ -14,6 +15,8 @@ export type SpriteProps = {
   scale?: number;
   position?: Vector2;
   animations?: Animations;
+  /** Scale the whole image down to fit inside frameSize instead of cropping */
+  fit?: boolean;
 };
 
 export class Sprite extends GameObject {
@@ -27,6 +30,7 @@ export class Sprite extends GameObject {
   private frameMap: Map<number, Vector2>;
   public animations?: Animations | undefined;
   private windowScale = 1;
+  private fit: boolean;
   constructor({
     resource, // Image we weant
     frameSize, // size of the crop image
@@ -36,6 +40,7 @@ export class Sprite extends GameObject {
     scale,
     vFrames,
     animations,
+    fit,
   }: SpriteProps) {
     super({});
     this.resource = resource;
@@ -47,6 +52,7 @@ export class Sprite extends GameObject {
     this.position = position ?? new Vector2(0, 0);
     this.frameMap = new Map();
     this.animations = animations;
+    this.fit = fit ?? false;
 
     this.buildFrameMap();
     events.on("RESIZE_WINDOW", this, (data: { scale: number }) => {
@@ -80,6 +86,18 @@ export class Sprite extends GameObject {
       return;
     }
     if (!this.resource.isLoaded) {
+      return;
+    }
+
+    if (this.fit) {
+      drawFittedImage(
+        ctx,
+        this.resource,
+        this.frameSize.x,
+        this.frameSize.y,
+        x,
+        y
+      );
       return;
     }
 

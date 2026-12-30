@@ -202,6 +202,7 @@ export class Hero extends GameObject {
       new Sprite({
         resource: data.image,
         position: new Vector2(0, -18),
+        fit: true,
       })
     );
     this.addChild(this.itemPickupShell);
