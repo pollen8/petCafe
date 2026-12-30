@@ -1286,9 +1286,15 @@ export function Editor() {
                           : "4×4 neighbour grid: pick which tile is used for each connected-neighbour mask (N/E/S/W). Click a cell, then choose its tile below."}
                       </p>
                       {activeBrush.kind === "grid16" && (
-                        <p className="editor-hint editor-hint-small">
-                          Layout follows the map: N top, S bottom, W left, E right.
-                        </p>
+                        <>
+                          <p className="editor-hint editor-hint-small">
+                            Layout follows the map: N top, S bottom, W left, E right.
+                          </p>
+                          <p className="editor-hint editor-hint-small">
+                            Cyan edges show which sides connect to another brush
+                            tile.
+                          </p>
+                        </>
                       )}
                       <div
                         className={`editor-brush-grid cols-${
@@ -1340,16 +1346,34 @@ export function Editor() {
                                 )
                               }
                             >
-                              {def && tileIndex !== null ? (
-                                <span
-                                  className="editor-brush-cell-tile"
-                                  style={tileSwatchStyle(def, tileIndex)}
-                                />
-                              ) : (
-                                <span className="editor-brush-cell-empty">
-                                  ·
-                                </span>
-                              )}
+                              <span className="editor-brush-cell-preview">
+                                {def && tileIndex !== null ? (
+                                  <span
+                                    className="editor-brush-cell-tile"
+                                    style={tileSwatchStyle(def, tileIndex)}
+                                  />
+                                ) : (
+                                  <span className="editor-brush-cell-empty">
+                                    ·
+                                  </span>
+                                )}
+                                {activeBrush.kind === "grid16" && (
+                                  <>
+                                    {idx & 1 ? (
+                                      <span className="editor-brush-link editor-brush-link-n" />
+                                    ) : null}
+                                    {idx & 2 ? (
+                                      <span className="editor-brush-link editor-brush-link-e" />
+                                    ) : null}
+                                    {idx & 4 ? (
+                                      <span className="editor-brush-link editor-brush-link-s" />
+                                    ) : null}
+                                    {idx & 8 ? (
+                                      <span className="editor-brush-link editor-brush-link-w" />
+                                    ) : null}
+                                  </>
+                                )}
+                              </span>
                               <em>{role}</em>
                             </button>
                           );

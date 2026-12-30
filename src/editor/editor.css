@@ -305,6 +305,13 @@
   cursor: default;
 }
 
+.editor-brush-cell-preview {
+  position: relative;
+  display: block;
+  width: 32px;
+  height: 32px;
+}
+
 .editor-brush-cell-tile,
 .editor-brush-cell-empty {
   display: block;
@@ -312,6 +319,43 @@
   height: 32px;
   image-rendering: pixelated;
   background-repeat: no-repeat;
+}
+
+.editor-brush-link {
+  position: absolute;
+  pointer-events: none;
+  background: #58d6ff;
+  box-shadow: 0 0 0 1px rgba(7, 11, 17, 0.75);
+}
+
+.editor-brush-link-n,
+.editor-brush-link-s {
+  left: 0;
+  right: 0;
+  height: 3px;
+}
+
+.editor-brush-link-n {
+  top: 0;
+}
+
+.editor-brush-link-s {
+  bottom: 0;
+}
+
+.editor-brush-link-e,
+.editor-brush-link-w {
+  top: 0;
+  bottom: 0;
+  width: 3px;
+}
+
+.editor-brush-link-e {
+  right: 0;
+}
+
+.editor-brush-link-w {
+  left: 0;
 }
 
 .editor-brush-cell-empty {
