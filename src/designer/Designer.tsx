@@ -1286,6 +1286,22 @@ export function Designer() {
           {artName ? `${artName}.png` : "untitled"}
           {dirty ? " *" : ""}
         </span>
+        <span className="designer-sep" />
+        <button
+          onClick={handleUndo}
+          disabled={undoStackRef.current.length === 0}
+          title="Undo (Ctrl+Z)"
+        >
+          Undo
+        </button>
+        <button
+          onClick={handleRedo}
+          disabled={redoStackRef.current.length === 0}
+          title="Redo (Ctrl+Y)"
+        >
+          Redo
+        </button>
+        <span className="designer-sep" />
         <div className="designer-top-group designer-zoom">
           <button onClick={() => zoomStep(-1)} title="Zoom out">
             −
@@ -1517,22 +1533,6 @@ export function Designer() {
               ))}
             </div>
           )}
-          <div className="designer-history-buttons">
-            <button
-              onClick={handleUndo}
-              disabled={undoStackRef.current.length === 0}
-              title="Undo (Ctrl+Z)"
-            >
-              ↶
-            </button>
-            <button
-              onClick={handleRedo}
-              disabled={redoStackRef.current.length === 0}
-              title="Redo (Ctrl+Y)"
-            >
-              ↷
-            </button>
-          </div>
         </aside>
 
         <main className="designer-workspace">

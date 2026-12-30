@@ -258,18 +258,6 @@
   color: #ffe3c2 !important;
 }
 
-.designer-history-buttons {
-  display: flex;
-  gap: 4px;
-  margin-top: 4px;
-}
-
-.designer-history-buttons button {
-  flex: 1;
-  padding: 4px 0 !important;
-  font-size: 14px;
-  line-height: 1;
-}
 
 .designer-workspace {
   flex: 1;
@@ -492,4 +480,11 @@
   background: #3a2d20 !important;
   border-color: #f0a04b !important;
   color: #ffe3c2 !important;
+}
+
+.designer-sep {
+  width: 1px;
+  height: 20px;
+  background: #3a3f4b;
+  flex-shrink: 0;
 }
