@@ -513,6 +513,16 @@
   cursor: pointer;
 }
 
+.editor-generator-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+  color: #d6dbe5;
+  font-size: 11px;
+  cursor: pointer;
+}
+
 .editor-generator-shades {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

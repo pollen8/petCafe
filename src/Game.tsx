@@ -72,6 +72,7 @@ const Game = () => {
       const offsetX = (canvas.width - baseWidth * scale) / 2;
       const offsetY = (canvas.height - baseHeight * scale) / 2;
       ctx.setTransform(scale, 0, 0, scale, offsetX, offsetY);
+      ctx.imageSmoothingEnabled = false;
 
       mainScene.drawLayers(ctx, ["background", "backgroundDecoration"]);
       mainScene.draw(ctx, 0, 0);

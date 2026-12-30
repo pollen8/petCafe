@@ -25,6 +25,8 @@ export type TileGeneratorParams = {
   };
   edgeDesign: TileEdgeDesign;
   seed: number;
+  /** Draw the hard palette.dark edge line. Defaults to false. */
+  outline?: boolean;
 };
 
 export type TileGeneratorSheet = {
@@ -204,7 +206,8 @@ function renderTilePixel(
   innerMask: number,
   style: StyleConfig,
   palette: Palette,
-  seed: number
+  seed: number,
+  outline: boolean
 ): RGBA {
   const expN = !(orthMask & 1);
   const expE = !(orthMask & 2);
@@ -285,15 +288,15 @@ function renderTilePixel(
   let color: RGB;
 
   if (notchBorder === 1) {
-    color = palette.dark;
+    color = outline ? palette.dark : palette.midDark;
   } else if (notchBorder === 2) {
     color = palette.mid;
   } else if (depth < width) {
-    if (depth <= 1) {
+    if (outline && depth <= 1) {
       color = palette.dark;
     } else if (style.borderJitter < 0.2) {
       color = depth < width - 1 ? palette.midDark : palette.mid;
-    } else if (noise < 0.3 + style.borderJitter * 0.1) {
+    } else if (outline && noise < 0.3 + style.borderJitter * 0.1) {
       color = palette.dark;
     } else if (noise < 0.68) {
       color = palette.midDark;
@@ -325,6 +328,7 @@ export function generateTilesetSheet(
   const style = STYLES[params.edgeDesign];
   const palette = makePalette(params.shades);
   const specs = tileSpecs();
+  const outline = params.outline ?? false;
   for (let tile = 0; tile < specs.length; tile++) {
     const col = tile % GENERATOR_COLUMNS;
     const row = Math.floor(tile / GENERATOR_COLUMNS);
@@ -338,7 +342,8 @@ export function generateTilesetSheet(
           innerMask,
           style,
           palette,
-          params.seed
+          params.seed,
+          outline
         );
         const px = col * GENERATOR_TILE + x;
         const py = row * GENERATOR_TILE + y;

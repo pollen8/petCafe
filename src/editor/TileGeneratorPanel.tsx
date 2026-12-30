@@ -35,6 +35,7 @@ export function TileGeneratorPanel({
   const [lightShade, setLightShade] = useState("#aad1a1");
   const [darkShade, setDarkShade] = useState("#29422c");
   const [edgeDesign, setEdgeDesign] = useState<TileEdgeDesign>("grassy");
+  const [outline, setOutline] = useState(false);
   const [seed, setSeed] = useState(1);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -54,15 +55,17 @@ export function TileGeneratorPanel({
     const sheet = generateTilesetSheet({
       shades: { base: baseShade, light: lightShade, dark: darkShade },
       edgeDesign,
+      outline,
       seed,
     });
     drawSheetToCanvas(canvas, sheet);
-  }, [baseShade, lightShade, darkShade, edgeDesign, seed]);
+  }, [baseShade, lightShade, darkShade, edgeDesign, outline, seed]);
 
   function currentSheet() {
     return generateTilesetSheet({
       shades: { base: baseShade, light: lightShade, dark: darkShade },
       edgeDesign,
+      outline,
       seed,
     });
   }
@@ -136,6 +139,14 @@ export function TileGeneratorPanel({
             </option>
           ))}
         </select>
+      </label>
+      <label className="editor-generator-check">
+        <input
+          type="checkbox"
+          checked={outline}
+          onChange={(e) => setOutline(e.target.checked)}
+        />
+        Add dark edge outline
       </label>
       <div className="editor-generator-shades">
         <label className="editor-field">
