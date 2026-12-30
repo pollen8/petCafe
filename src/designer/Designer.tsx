@@ -11,6 +11,7 @@ import {
   type Palette,
 } from "./api";
 import "./designer.css";
+import { AppBrand } from "../ui/AppBrand";
 import { FileMenu } from "../ui/FileMenu";
 import { Modal } from "../ui/Modal";
 
@@ -1244,11 +1245,7 @@ export function Designer() {
   return (
     <div className="designer-root">
       <header className="designer-topbar">
-        <div className="designer-brand">
-          <span className="designer-logo">✦</span>
-          <strong>Designer</strong>
-          <span className="designer-sub">pixel studio</span>
-        </div>
+        <AppBrand current="designer" dirty={dirty} />
         <FileMenu
           items={[
             { label: "New…", onSelect: () => setDialog({ kind: "new" }) },

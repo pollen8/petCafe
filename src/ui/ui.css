@@ -226,3 +226,55 @@
   opacity: 0.4;
   cursor: default;
 }
+
+.ui-app-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 12px 3px 7px;
+  margin: -3px 0;
+  border-right: 1px solid #343945;
+  border-radius: 4px 0 0 4px;
+  color: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ui-app-brand:hover {
+  background: #2b303a;
+}
+
+.ui-app-brand:focus-visible {
+  outline: 2px solid #f0a04b;
+  outline-offset: 2px;
+}
+
+.ui-app-logo {
+  color: #f0a04b;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.ui-app-brand strong {
+  font-size: 13px;
+  letter-spacing: 0.04em;
+}
+
+.ui-app-sub {
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #8b94a6;
+}
+
+.ui-app-swap {
+  margin-left: 2px;
+  color: #7f899c;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.ui-app-brand:hover .ui-app-swap {
+  color: #f0a04b;
+}

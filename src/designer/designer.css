@@ -70,33 +70,6 @@
   min-height: 44px;
 }
 
-.designer-brand {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  padding-right: 12px;
-  border-right: 1px solid #343945;
-  white-space: nowrap;
-}
-
-.designer-logo {
-  color: #f0a04b;
-  font-size: 15px;
-  line-height: 1;
-}
-
-.designer-brand strong {
-  letter-spacing: 0.04em;
-  font-size: 13px;
-}
-
-.designer-sub {
-  font-size: 9px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: #8b94a6;
-}
-
 .designer-top-group {
   display: flex;
   align-items: center;

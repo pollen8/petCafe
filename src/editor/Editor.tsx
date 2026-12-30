@@ -15,6 +15,7 @@ import { fetchArtList, type ArtEntry } from "../designer/api";
 import { loadCustomObjects, persistCustomObjects } from "./customObjects";
 import { normalizeMapTilesets } from "./normalizeMap";
 import { TileGeneratorPanel } from "./TileGeneratorPanel";
+import { AppBrand } from "../ui/AppBrand";
 import { FileMenu } from "../ui/FileMenu";
 import { Modal } from "../ui/Modal";
 import {
@@ -1246,7 +1247,7 @@ export function Editor() {
   return (
     <div className="editor-root">
       <header className="editor-header">
-        <strong>Map Editor</strong>
+        <AppBrand current="editor" dirty={isDirty} />
         <FileMenu
           items={[
             {
