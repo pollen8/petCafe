@@ -4,13 +4,15 @@ import {
   PLACEABLES,
   TILESETS,
   registerTilesetDef,
-  findPlaceable,
   findPlaceableForObject,
+  makeArtPlaceable,
   type PlaceableDef,
   type TilesetDef,
 } from "../levels/catalog";
 import type { Map, MapObject, MapTileset } from "../levels/types";
 import { fetchMaps, saveMap, type MapFileEntry } from "./api";
+import { fetchArtList, type ArtEntry } from "../designer/api";
+import { loadCustomObjects, persistCustomObjects } from "./customObjects";
 import { normalizeMapTilesets } from "./normalizeMap";
 import { TileGeneratorPanel } from "./TileGeneratorPanel";
 import { FileMenu } from "../ui/FileMenu";
@@ -57,7 +59,14 @@ import "./editor.css";
 type EditorDialog =
   | { kind: "new" }
   | { kind: "open"; file: string }
-  | { kind: "saveAs"; file: string };
+  | { kind: "saveAs"; file: string }
+  | {
+      kind: "object";
+      art: string;
+      name: string;
+      width: number;
+      height: number;
+    };
 
 type Tool =
   | "paint"
@@ -191,6 +200,7 @@ function objectFromPlaceable(def: PlaceableDef, x: number, y: number): MapObject
   };
   if (def.variant) obj.variant = def.variant;
   if (def.resource) obj.resource = def.resource;
+  if (def.art) obj.art = def.art;
   return obj;
 }
 
@@ -219,6 +229,9 @@ export function Editor() {
   const [editGridCell, setEditGridCell] = useState<number | null>(null);
   const [editInnerMask, setEditInnerMask] = useState<number>(0);
   const [newBrushSource, setNewBrushSource] = useState<string>("grass");
+  const [customObjects, setCustomObjects] =
+    useState<PlaceableDef[]>(loadCustomObjects);
+  const [artList, setArtList] = useState<ArtEntry[]>([]);
   const [selectedPlaceableKey, setSelectedPlaceableKey] =
     useState<string>("Hero");
   const [selectedObjectIndex, setSelectedObjectIndex] = useState<number | null>(
@@ -245,6 +258,7 @@ export function Editor() {
   const [canRedo, setCanRedo] = useState(false);
   const [dialog, setDialog] = useState<EditorDialog | null>(null);
 
+  const allPlaceables = [...PLACEABLES, ...customObjects];
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const baseCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const baseKeyRef = useRef<string>("");
@@ -331,8 +345,11 @@ export function Editor() {
         EDITOR_IMAGES.forEach((src, i) => {
           record[src] = loaded[i];
         });
-        setImages(record);
+        setImages((prev) => ({ ...prev, ...record }));
         setImagesReady(true);
+        void refreshArtList().catch((err: unknown) => {
+          console.error(err);
+        });
       })
       .catch((err) => {
         console.error(err);
@@ -405,7 +422,11 @@ export function Editor() {
       }
     }
     const previewPlaceable =
-      tool === "object" ? findPlaceable(selectedPlaceableKey) ?? null : null;
+      tool === "object"
+        ? [...PLACEABLES, ...customObjects].find(
+            (p) => p.key === selectedPlaceableKey
+          ) ?? null
+        : null;
     drawOverlays(ctx, baseCanvasRef.current, {
       map,
       zoom,
@@ -430,10 +451,120 @@ export function Editor() {
     selectedTile,
     tool,
     selectedPlaceableKey,
+    customObjects,
     layer,
     activeBrush,
     brushes,
   ]);
+
+  async function refreshArtList(): Promise<ArtEntry[]> {
+    const items = await fetchArtList();
+    setArtList(items);
+    const loaded = await Promise.all(
+      items.map(async (item) => {
+        try {
+          return [item.url, await loadImage(item.url)] as const;
+        } catch {
+          return null;
+        }
+      })
+    );
+    const record: Record<string, HTMLImageElement> = {};
+    for (const pair of loaded) {
+      if (pair) record[pair[0]] = pair[1];
+    }
+    if (Object.keys(record).length > 0) {
+      setImages((prev) => ({ ...prev, ...record }));
+      setImagesVersion((v) => v + 1);
+    }
+    return items;
+  }
+
+  function openNewObjectDialog() {
+    const first = artList[0];
+    setDialog({
+      kind: "object",
+      art: first?.name ?? "",
+      name: first?.name ?? "",
+      width: first?.width ?? 32,
+      height: first?.height ?? 32,
+    });
+    void refreshArtList()
+      .then((items) => {
+        const firstItem = items[0];
+        if (!firstItem) return;
+        setDialog((prev) => {
+          if (!prev || prev.kind !== "object" || prev.art) return prev;
+          return {
+            ...prev,
+            art: firstItem.name,
+            name: prev.name || firstItem.name,
+            width: firstItem.width || prev.width,
+            height: firstItem.height || prev.height,
+          };
+        });
+      })
+      .catch((err: unknown) => {
+        setStatus(
+          `Failed to load designer art: ${
+            err instanceof Error ? err.message : String(err)
+          }`
+        );
+      });
+  }
+
+  function updateDialogArt(artName: string) {
+    const item = artList.find((entry) => entry.name === artName);
+    setDialog((prev) => {
+      if (!prev || prev.kind !== "object") return prev;
+      return {
+        ...prev,
+        art: artName,
+        name:
+          prev.name && prev.name !== prev.art
+            ? prev.name
+            : item?.name ?? artName,
+        width: item?.width ?? prev.width,
+        height: item?.height ?? prev.height,
+      };
+    });
+  }
+
+  function handleCreateCustomObject() {
+    if (!dialog || dialog.kind !== "object") return;
+    const artItem = artList.find((entry) => entry.name === dialog.art);
+    if (!artItem) {
+      setStatus("Pick an image saved from the designer first");
+      return;
+    }
+    const name = dialog.name.trim() || artItem.name;
+    const width = Math.max(
+      1,
+      Math.round(dialog.width || artItem.width)
+    );
+    const height = Math.max(
+      1,
+      Math.round(dialog.height || artItem.height)
+    );
+    const def = makeArtPlaceable({
+      art: artItem.name,
+      name,
+      width,
+      height,
+    });
+    const next = [
+      ...customObjects.filter((entry) => entry.key !== def.key),
+      def,
+    ];
+    setCustomObjects(next);
+    persistCustomObjects(next);
+    setSelectedPlaceableKey(def.key);
+    setTool("object");
+    setDialog(null);
+    setStatus(
+      `Created object "${name}" from ${artItem.name}.png — click the map to place it`
+    );
+  }
 
   function loadMapEntry(entry: MapFileEntry) {
     const cloned = cloneMap(entry.map);
@@ -728,7 +859,7 @@ export function Editor() {
 
   function placeObjectAt(cx: number, cy: number) {
     if (!map) return;
-    const def = findPlaceable(selectedPlaceableKey);
+    const def = allPlaceables.find((p) => p.key === selectedPlaceableKey);
     if (!def) return;
     pushHistory();
     const obj = objectFromPlaceable(def, cx * TILE, cy * TILE);
@@ -1071,6 +1202,10 @@ export function Editor() {
     map && selectedObjectIndex !== null
       ? map.layers.objects[selectedObjectIndex] ?? null
       : null;
+  const dialogArtItem =
+    dialog?.kind === "object"
+      ? artList.find((entry) => entry.name === dialog.art) ?? null
+      : null;
   const portalMaps = (() => {
     const byId = new Map<
       string,
@@ -1319,6 +1454,121 @@ export function Editor() {
             Use letters, numbers, - or _ with a .ts extension. Subfolders such
             as test/my-map.ts work too.
           </p>
+        </Modal>
+      )}
+
+      {dialog?.kind === "object" && (
+        <Modal
+          title="New object"
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <button
+                className="ui-modal-btn"
+                onClick={() => setDialog(null)}
+              >
+                Cancel
+              </button>
+              <button
+                className="ui-modal-btn ui-modal-primary"
+                disabled={!dialog.art || artList.length === 0}
+                onClick={handleCreateCustomObject}
+              >
+                Create object
+              </button>
+            </>
+          }
+        >
+          {artList.length === 0 ? (
+            <>
+              <p className="ui-modal-note">
+                No images saved from the designer yet.
+              </p>
+              <p className="ui-modal-note">
+                <a href="/designer" target="_blank" rel="noreferrer">
+                  Open the designer
+                </a>{" "}
+                and use File → Save to create one, then reopen this dialog.
+              </p>
+            </>
+          ) : (
+            <>
+              <label className="ui-form-field">
+                Designer image
+                <select
+                  autoFocus
+                  value={dialog.art}
+                  onChange={(e) => updateDialogArt(e.target.value)}
+                >
+                  {artList.map((item) => (
+                    <option key={item.name} value={item.name}>
+                      {item.name} ({item.width}×{item.height})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {dialogArtItem && (
+                <div className="editor-object-preview">
+                  <img
+                    src={dialogArtItem.url}
+                    alt={dialogArtItem.name}
+                    className="editor-object-preview-img"
+                  />
+                  <span>
+                    {dialogArtItem.name}.png · {dialogArtItem.width}×
+                    {dialogArtItem.height}
+                  </span>
+                </div>
+              )}
+              <label className="ui-form-field">
+                Object name
+                <input
+                  value={dialog.name}
+                  placeholder="Object name"
+                  onChange={(e) =>
+                    setDialog({
+                      ...dialog,
+                      name: e.target.value,
+                    })
+                  }
+                />
+              </label>
+              <div className="ui-form-row">
+                <label className="ui-form-field">
+                  Width (px)
+                  <input
+                    type="number"
+                    min={1}
+                    value={dialog.width}
+                    onChange={(e) =>
+                      setDialog({
+                        ...dialog,
+                        width: Number(e.target.value) || 1,
+                      })
+                    }
+                  />
+                </label>
+                <label className="ui-form-field">
+                  Height (px)
+                  <input
+                    type="number"
+                    min={1}
+                    value={dialog.height}
+                    onChange={(e) =>
+                      setDialog({
+                        ...dialog,
+                        height: Number(e.target.value) || 1,
+                      })
+                    }
+                  />
+                </label>
+              </div>
+              <p className="ui-modal-note">
+                Adds this designer image to the Objects palette. Paint
+                collision cells if the object should block the hero.
+              </p>
+            </>
+          )}
         </Modal>
       )}
 
@@ -1886,9 +2136,17 @@ export function Editor() {
 
           {(tool === "object" || tool === "select") && (
             <section>
-              <h4>Objects</h4>
+              <div className="editor-object-head">
+                <h4>Objects</h4>
+                <button
+                  className="editor-new-object-btn"
+                  onClick={openNewObjectDialog}
+                >
+                  + New object
+                </button>
+              </div>
               <div className="editor-placeable-list">
-                {PLACEABLES.map((p) => (
+                {allPlaceables.map((p) => (
                   <button
                     key={p.key}
                     className={`editor-placeable${
@@ -1901,16 +2159,26 @@ export function Editor() {
                   >
                     <span
                       className="editor-placeable-thumb"
-                      style={{
-                        backgroundImage: `url(${p.image})`,
-                        backgroundPosition: `-${p.frameX}px -${p.frameY}px`,
-                        backgroundSize: `${
-                          (images[p.image]?.naturalWidth ?? p.frameW) *
-                          (p.displayWidth / p.frameW)
-                        }px auto`,
-                        width: p.displayWidth,
-                        height: p.displayHeight,
-                      }}
+                      style={
+                        p.art
+                          ? {
+                              backgroundImage: `url(${p.image})`,
+                              backgroundSize: "contain",
+                              backgroundPosition: "center",
+                              width: p.displayWidth,
+                              height: p.displayHeight,
+                            }
+                          : {
+                              backgroundImage: `url(${p.image})`,
+                              backgroundPosition: `-${p.frameX}px -${p.frameY}px`,
+                              backgroundSize: `${
+                                (images[p.image]?.naturalWidth ?? p.frameW) *
+                                (p.displayWidth / p.frameW)
+                              }px auto`,
+                              width: p.displayWidth,
+                              height: p.displayHeight,
+                            }
+                      }
                     />
                     {p.label}
                   </button>

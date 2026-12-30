@@ -1,6 +1,6 @@
 export type MapObject = {
   name: string;
-  /** "Hero" | "Exit" | "Rod" | "Pickup" | "NPC" */
+  /** "Hero" | "Exit" | "Rod" | "Pickup" | "NPC" | "Sprite" */
   type: string;
   /** Position in px */
   x: number;
@@ -12,6 +12,8 @@ export type MapObject = {
   variant?: string;
   /** Resource key in Resources.ts (generic Pickup) */
   resource?: string;
+  /** Designer art name for custom Sprite objects: /art/<art>.png */
+  art?: string;
   /** Exit portal destination: id of the map to load */
   targetMap?: string;
   /** Exit portal destination: cell-snapped x position (px) on target map */

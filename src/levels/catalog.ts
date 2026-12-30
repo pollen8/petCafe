@@ -50,6 +50,8 @@ export type PlaceableDef = {
   /** Default object width/height stored on the map, in px */
   width: number;
   height: number;
+  /** Designer art name when this placeable was created from /art/<art>.png */
+  art?: string;
 };
 
 const BUILTIN_TILESETS: TilesetDef[] = [
@@ -382,17 +384,62 @@ export const PLACEABLES: PlaceableDef[] = [
 export const findPlaceable = (key: string) =>
   PLACEABLES.find((p) => p.key === key);
 
+export function makeArtPlaceable(args: {
+  art: string;
+  name?: string;
+  width?: number;
+  height?: number;
+  type?: string;
+}): PlaceableDef {
+  const width = Math.max(1, Math.round(args.width ?? 16));
+  const height = Math.max(1, Math.round(args.height ?? 16));
+  return {
+    key: `Art:${args.art}`,
+    type: args.type ?? "Sprite",
+    name: args.name || args.art,
+    label: args.name || args.art,
+    image: `/art/${args.art}.png`,
+    frameX: 0,
+    frameY: 0,
+    frameW: width,
+    frameH: height,
+    displayWidth: width,
+    displayHeight: height,
+    offsetX: -Math.floor((width - 16) / 2),
+    offsetY: -Math.floor((height - 16) / 2),
+    width,
+    height,
+    art: args.art,
+  };
+}
+
 /** Match a map object back to its placeable definition for drawing/hit-testing */
 export const findPlaceableForObject = (obj: {
   type: string;
   variant?: string;
   resource?: string;
-}) =>
-  PLACEABLES.find(
-    (p) =>
-      p.type === obj.type &&
-      p.variant === obj.variant &&
-      p.resource === obj.resource
-  ) ??
-  PLACEABLES.find((p) => p.type === obj.type && !p.variant && !p.resource) ??
-  PLACEABLES.find((p) => p.type === obj.type);
+  art?: string;
+  name?: string;
+  width?: number;
+  height?: number;
+}) => {
+  if (obj.art) {
+    return makeArtPlaceable({
+      art: obj.art,
+      name: obj.name,
+      width: obj.width,
+      height: obj.height,
+      type: obj.type,
+    });
+  }
+  return (
+    PLACEABLES.find(
+      (p) =>
+        p.type === obj.type &&
+        p.variant === obj.variant &&
+        p.resource === obj.resource
+    ) ??
+    PLACEABLES.find((p) => p.type === obj.type && !p.variant && !p.resource) ??
+    PLACEABLES.find((p) => p.type === obj.type)
+  );
+};

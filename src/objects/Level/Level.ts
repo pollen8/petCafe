@@ -4,6 +4,7 @@ import { gridCells } from "../../helpers/grid";
 import { loadMapById } from "../../levels/mapRegistry";
 import type { Map } from "../../levels/types";
 import { Vector2 } from "../../Vector2";
+import { ArtObject } from "../ArtObject/ArtObject";
 import { Exit, type ExitPortalTarget } from "../Exit/Exit";
 import { Hero } from "../Hero/Hero";
 import { NPC } from "../NPC/NPC";
@@ -95,6 +96,17 @@ export class Level extends GameObject {
             Math.floor(item.y),
             item.resource ?? "rod",
             item.name,
+            item.width || 16,
+            item.height || 16
+          )
+        );
+      }
+      if (item.type === "Sprite" && item.art) {
+        this.addChild(
+          new ArtObject(
+            Math.floor(item.x),
+            Math.floor(item.y),
+            item.art,
             item.width || 16,
             item.height || 16
           )

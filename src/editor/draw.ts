@@ -186,17 +186,31 @@ function drawObject(
   if (def) {
     const img = images[def.image];
     if (isReady(img)) {
-      ctx.drawImage(
-        img,
-        def.frameX,
-        def.frameY,
-        def.frameW,
-        def.frameH,
-        r.x * zoom,
-        r.y * zoom,
-        r.w * zoom,
-        r.h * zoom
-      );
+      if (def.art) {
+        ctx.drawImage(
+          img,
+          0,
+          0,
+          img.naturalWidth,
+          img.naturalHeight,
+          r.x * zoom,
+          r.y * zoom,
+          r.w * zoom,
+          r.h * zoom
+        );
+      } else {
+        ctx.drawImage(
+          img,
+          def.frameX,
+          def.frameY,
+          def.frameW,
+          def.frameH,
+          r.x * zoom,
+          r.y * zoom,
+          r.w * zoom,
+          r.h * zoom
+        );
+      }
     } else {
       ctx.fillStyle = "#888";
       ctx.fillRect(r.x * zoom, r.y * zoom, r.w * zoom, r.h * zoom);
@@ -336,17 +350,31 @@ export function drawOverlays(
       const img = images[def.image];
       ctx.globalAlpha = 0.6;
       if (isReady(img)) {
-        ctx.drawImage(
-          img,
-          def.frameX,
-          def.frameY,
-          def.frameW,
-          def.frameH,
-          (hoverCell.x * TILE + def.offsetX) * zoom,
-          (hoverCell.y * TILE + def.offsetY) * zoom,
-          def.displayWidth * zoom,
-          def.displayHeight * zoom
-        );
+        if (def.art) {
+          ctx.drawImage(
+            img,
+            0,
+            0,
+            img.naturalWidth,
+            img.naturalHeight,
+            (hoverCell.x * TILE + def.offsetX) * zoom,
+            (hoverCell.y * TILE + def.offsetY) * zoom,
+            def.displayWidth * zoom,
+            def.displayHeight * zoom
+          );
+        } else {
+          ctx.drawImage(
+            img,
+            def.frameX,
+            def.frameY,
+            def.frameW,
+            def.frameH,
+            (hoverCell.x * TILE + def.offsetX) * zoom,
+            (hoverCell.y * TILE + def.offsetY) * zoom,
+            def.displayWidth * zoom,
+            def.displayHeight * zoom
+          );
+        }
       }
       ctx.globalAlpha = 1;
       ctx.strokeStyle = "rgba(0, 229, 255, 0.7)";
