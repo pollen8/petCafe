@@ -97,7 +97,8 @@ export class Level extends GameObject {
             item.resource ?? "rod",
             item.name,
             item.width || 16,
-            item.height || 16
+            item.height || 16,
+            item.art
           )
         );
       }

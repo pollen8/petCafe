@@ -393,11 +393,13 @@ export function makeArtPlaceable(args: {
 }): PlaceableDef {
   const width = Math.max(1, Math.round(args.width ?? 16));
   const height = Math.max(1, Math.round(args.height ?? 16));
+  const type = args.type ?? "Sprite";
+  const name = args.name || args.art;
   return {
-    key: `Art:${args.art}`,
-    type: args.type ?? "Sprite",
-    name: args.name || args.art,
-    label: args.name || args.art,
+    key: `Art:${type}:${args.art}`,
+    type,
+    name,
+    label: type === "Pickup" ? `Pickup: ${name}` : name,
     image: `/art/${args.art}.png`,
     frameX: 0,
     frameY: 0,

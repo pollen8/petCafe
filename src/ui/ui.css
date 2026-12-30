@@ -193,6 +193,23 @@
   outline-offset: 1px;
 }
 
+.ui-modal input[type="checkbox"] {
+  width: auto;
+  padding: 0;
+  margin: 0;
+  accent-color: #f0a04b;
+  cursor: pointer;
+}
+
+.ui-modal .ui-checkbox-field {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #d6dbe5;
+  font-size: 12px;
+  cursor: pointer;
+}
+
 .ui-modal-note {
   margin: 0;
   color: #8892a4;

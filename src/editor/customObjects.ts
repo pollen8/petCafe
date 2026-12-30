@@ -10,6 +10,7 @@ type StoredCustomObject = {
   name: string;
   width: number;
   height: number;
+  type?: string;
 };
 
 function isValidRecord(value: unknown): value is StoredCustomObject {
@@ -22,7 +23,8 @@ function isValidRecord(value: unknown): value is StoredCustomObject {
     typeof record.width === "number" &&
     record.width > 0 &&
     typeof record.height === "number" &&
-    record.height > 0
+    record.height > 0 &&
+    (record.type === undefined || typeof record.type === "string")
   );
 }
 
@@ -41,6 +43,7 @@ export function loadCustomObjects(): PlaceableDef[] {
         name: item.name,
         width: item.width,
         height: item.height,
+        type: item.type === "Pickup" ? "Pickup" : "Sprite",
       });
       if (seen.has(def.key)) continue;
       seen.add(def.key);
@@ -61,6 +64,7 @@ export function persistCustomObjects(defs: PlaceableDef[]): void {
         name: def.name,
         width: def.width,
         height: def.height,
+        type: def.type,
       }));
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
   } catch {

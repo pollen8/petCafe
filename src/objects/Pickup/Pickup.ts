@@ -1,6 +1,6 @@
 import { events } from "../../Events";
 import { GameObject } from "../../GameObject";
-import { resoures } from "../../Resources";
+import { resoures, type ResourceState } from "../../Resources";
 import { Sprite } from "../../Sprite";
 import { Vector2 } from "../../Vector2";
 
@@ -10,8 +10,8 @@ import { Vector2 } from "../../Vector2";
  */
 export class Pickup extends GameObject {
   private body: GameObject | null = null;
-  private resourceKey: string;
   private displayName: string;
+  private pickupResource: ResourceState | null = null;
 
   constructor(
     x: number,
@@ -19,20 +19,35 @@ export class Pickup extends GameObject {
     resourceKey: string,
     name: string,
     width = 16,
-    height = 16
+    height = 16,
+    art?: string
   ) {
     super({
       position: new Vector2(x, y),
     });
-    this.resourceKey = resourceKey;
     this.displayName = name;
 
-    const resource = resoures.images[resourceKey];
-    if (!resource) {
-      console.warn(`Pickup resource not found: ${resourceKey}`);
-      return;
+    let resource: ResourceState | undefined;
+    if (art) {
+      const image = new Image();
+      const state: ResourceState = { image, isLoaded: false };
+      image.onload = () => {
+        state.isLoaded = true;
+      };
+      image.onerror = () => {
+        console.warn(`Pickup art failed to load: /art/${art}.png`);
+      };
+      image.src = `/art/${encodeURIComponent(art)}.png`;
+      resource = state;
+    } else {
+      resource = resoures.images[resourceKey];
+      if (!resource) {
+        console.warn(`Pickup resource not found: ${resourceKey}`);
+        return;
+      }
     }
 
+    this.pickupResource = resource;
     this.body = new Sprite({
       resource,
       frameSize: new Vector2(width, height),
@@ -55,8 +70,9 @@ export class Pickup extends GameObject {
 
   onCollideWithHero() {
     this.destroy();
+    if (!this.pickupResource) return;
     events.emit("HERO_PICKS_UP_ITEM", {
-      image: resoures.images[this.resourceKey],
+      image: this.pickupResource,
       position: this.position,
       name: this.displayName,
     });

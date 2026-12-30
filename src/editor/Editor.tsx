@@ -67,6 +67,7 @@ type EditorDialog =
       name: string;
       width: number;
       height: number;
+      pickable: boolean;
     };
 
 type Tool =
@@ -489,6 +490,7 @@ export function Editor() {
       name: first?.name ?? "",
       width: first?.width ?? 32,
       height: first?.height ?? 32,
+      pickable: false,
     });
     void refreshArtList()
       .then((items) => {
@@ -552,6 +554,7 @@ export function Editor() {
       name,
       width,
       height,
+      type: dialog.pickable ? "Pickup" : "Sprite",
     });
     const next = [
       ...customObjects.filter((entry) => entry.key !== def.key),
@@ -563,7 +566,9 @@ export function Editor() {
     setTool("object");
     setDialog(null);
     setStatus(
-      `Created object "${name}" from ${artItem.name}.png — click the map to place it`
+      `Created ${
+        dialog.pickable ? "pickable item" : "object"
+      } "${name}" from ${artItem.name}.png — click the map to place it`
     );
   }
 
@@ -1564,9 +1569,23 @@ export function Editor() {
                   />
                 </label>
               </div>
+              <label className="ui-checkbox-field">
+                <input
+                  type="checkbox"
+                  checked={dialog.pickable}
+                  onChange={(e) =>
+                    setDialog({
+                      ...dialog,
+                      pickable: e.target.checked,
+                    })
+                  }
+                />
+                Make this a pickable item
+              </label>
               <p className="ui-modal-note">
-                Adds this designer image to the Objects palette. Paint
-                collision cells if the object should block the hero.
+                {dialog.pickable
+                  ? "Pickable items disappear when the hero walks over them and play a pickup animation."
+                  : "Adds this designer image to the Objects palette as a static object. Paint collision cells if it should block the hero."}
               </p>
             </>
           )}
