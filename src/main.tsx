@@ -5,7 +5,18 @@ import Game from "./Game";
 
 const root = ReactDOM.createRoot(document.getElementById("root")!);
 
-if (import.meta.env.DEV && window.location.pathname.startsWith("/editor")) {
+if (import.meta.env.DEV && window.location.pathname.startsWith("/designer")) {
+  import("./designer/Designer").then(({ Designer }) => {
+    root.render(
+      <React.StrictMode>
+        <Designer />
+      </React.StrictMode>
+    );
+  });
+} else if (
+  import.meta.env.DEV &&
+  window.location.pathname.startsWith("/editor")
+) {
   import("./editor/Editor").then(({ Editor }) => {
     root.render(
       <React.StrictMode>
