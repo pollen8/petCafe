@@ -88,8 +88,7 @@ type Tool =
   | "collision"
   | "object"
   | "select"
-  | "marquee"
-  | "generator";
+  | "marquee";
 
 type LayerName = PaintLayer;
 
@@ -246,6 +245,7 @@ export function Editor() {
   const [customObjects, setCustomObjects] =
     useState<PlaceableDef[]>(loadCustomObjects);
   const [artList, setArtList] = useState<ArtEntry[]>([]);
+  const [generatorOpen, setGeneratorOpen] = useState(false);
   const [selectedPlaceableKey, setSelectedPlaceableKey] =
     useState<string>("Hero");
   const [selectedObjectIndex, setSelectedObjectIndex] = useState<number | null>(
@@ -1756,6 +1756,27 @@ export function Editor() {
         <TopRightLogo href="/" label="Play" title="Open the game" newTab />
       </header>
 
+      {generatorOpen && (
+        <Modal
+          title="Tile generator"
+          className="editor-generator-modal"
+          onClose={() => setGeneratorOpen(false)}
+          footer={
+            <button
+              className="ui-modal-btn"
+              onClick={() => setGeneratorOpen(false)}
+            >
+              Close
+            </button>
+          }
+        >
+          <TileGeneratorPanel
+            onCreated={handleGeneratedTilesetCreated}
+            onStatus={setStatus}
+          />
+        </Modal>
+      )}
+
       {dialog?.kind === "new" && (
         <Modal
           title="New map"
@@ -2051,7 +2072,6 @@ export function Editor() {
                   ["object", "Place object"],
                   ["select", "Select / move"],
                   ["marquee", "Marquee"],
-                  ["generator", "Tile generator"],
                 ] as [Tool, string][]
               ).map(([value, label]) => (
                 <button
@@ -2062,6 +2082,12 @@ export function Editor() {
                   {label}
                 </button>
               ))}
+              <button
+                className={generatorOpen ? "active" : ""}
+                onClick={() => setGeneratorOpen(true)}
+              >
+                Tile generator
+              </button>
             </div>
             <p className="editor-hint">
               Tip: hold Space and drag any object on the map to move it.
@@ -2123,16 +2149,6 @@ export function Editor() {
               behind, after background. Foreground draws in front of the hero.
             </p>
           </section>
-
-          {tool === "generator" && (
-            <section>
-              <h4>Tile generator</h4>
-              <TileGeneratorPanel
-                onCreated={handleGeneratedTilesetCreated}
-                onStatus={setStatus}
-              />
-            </section>
-          )}
 
           {tool === "marquee" && (
             <section>

@@ -503,6 +503,30 @@
   color: #7d8799;
 }
 
+.ui-modal.editor-generator-modal {
+  width: 860px;
+  max-width: calc(100vw - 40px);
+}
+
+.editor-generator-modal .ui-modal-body {
+  padding: 14px;
+}
+
+.editor-generator {
+  display: grid;
+  grid-template-columns: minmax(230px, 300px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.editor-generator-controls,
+.editor-generator-preview-column {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
 .editor-generator .editor-field input[type="color"] {
   width: 100%;
   height: 26px;
@@ -530,9 +554,8 @@
 }
 
 .editor-generator-preview-wrap {
-  margin: 8px 0;
   padding: 6px;
-  max-height: 360px;
+  max-height: min(620px, calc(100vh - 230px));
   overflow: auto;
   background: #12151b;
   border: 1px solid #333947;
@@ -554,6 +577,46 @@
 
 .editor-generator-actions {
   margin-top: 8px;
+}
+
+.editor-generator button {
+  background: #2c313c;
+  color: #e6e8ee;
+  border: 1px solid #3a3f4b;
+  border-radius: 4px;
+  padding: 5px 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.editor-generator button:hover:not(:disabled) {
+  background: #353c49;
+  border-color: #566074;
+}
+
+.editor-generator button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.editor-generator-actions button:first-child {
+  background: #3a2d20;
+  border-color: #f0a04b;
+  color: #ffe3c2;
+}
+
+.editor-generator-actions button:first-child:hover:not(:disabled) {
+  background: #4a3826;
+}
+
+@media (max-width: 720px) {
+  .editor-generator {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .editor-generator-preview-wrap {
+    max-height: 360px;
+  }
 }
 
 .editor-error {
