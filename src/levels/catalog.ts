@@ -113,6 +113,14 @@ const BUILTIN_TILESETS: TilesetDef[] = [
     columns: 3,
     rows: 3,
   },
+  {
+    source: "waterfall",
+    image: "/tiles/waterfall.png",
+    tilewidth: 16,
+    tileheight: 16,
+    columns: 1,
+    rows: 3,
+  },
 ];
 
 export const TILESETS: TilesetDef[] = [
@@ -145,6 +153,7 @@ export const DEFAULT_NEW_MAP_TILESETS = [
   "outdoors",
   "plains",
   "water",
+  "waterfall",
 ];
 
 export const PLACEABLES: PlaceableDef[] = [

@@ -22,6 +22,7 @@ class Resources {
       sand_water: "/tiles/sand_water.png",
       outdoors: "/tiles/outdoors.png",
       water: "/tiles/water.png",
+      waterfall: "/tiles/waterfall.png",
       collision: "/sprites/collision-block.png",
       // pickups
       box: "/Box.png",
