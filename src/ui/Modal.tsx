@@ -6,9 +6,16 @@ type ModalProps = {
   onClose: () => void;
   children: ReactNode;
   footer: ReactNode;
+  className?: string;
 };
 
-export function Modal({ title, onClose, children, footer }: ModalProps) {
+export function Modal({
+  title,
+  onClose,
+  children,
+  footer,
+  className,
+}: ModalProps) {
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") onClose();
@@ -25,7 +32,7 @@ export function Modal({ title, onClose, children, footer }: ModalProps) {
       }}
     >
       <div
-        className="ui-modal"
+        className={`ui-modal${className ? ` ${className}` : ""}`}
         role="dialog"
         aria-modal="true"
         aria-label={title}

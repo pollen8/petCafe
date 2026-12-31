@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
+import { PLACEABLES } from "../levels/catalog";
+import { fetchArtList, type ArtEntry } from "../designer/api";
 import { AppBrand } from "../ui/AppBrand";
+import { Modal } from "../ui/Modal";
 import { TopRightLogo } from "../ui/TopRightLogo";
 import { fetchQuests, saveQuests } from "./api";
 import type {
@@ -9,7 +12,31 @@ import type {
 } from "./quests";
 import "./quests.css";
 
-const QUEST_ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+type RewardOption = {
+  source: "resource" | "art";
+  id: string;
+  name: string;
+  image: string;
+  note: string;
+};
+
+function humanizeName(value: string): string {
+  return value
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+}
+
+const BUILTIN_REWARD_OPTIONS: RewardOption[] = PLACEABLES.filter(
+  (placeable) => placeable.type === "Pickup" && placeable.resource
+).map((placeable) => ({
+  source: "resource",
+  id: placeable.resource as string,
+  name: placeable.name,
+  image: placeable.image,
+  note: `Built-in resource · ${placeable.resource}`,
+}));const QUEST_ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
 function slugify(value: string): string {
   return value
@@ -157,6 +184,11 @@ export function QuestStudio() {
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
+  const [rewardPickerOpen, setRewardPickerOpen] = useState(false);
+  const [resourceSearch, setResourceSearch] = useState("");
+  const [designerArt, setDesignerArt] = useState<ArtEntry[]>([]);
+  const [artLoading, setArtLoading] = useState(true);
+  const [artError, setArtError] = useState("");
 
   const dirty = JSON.stringify(quests) !== JSON.stringify(savedQuests);
   const selectedQuest = selected !== null ? quests[selected] ?? null : null;
@@ -176,6 +208,29 @@ export function QuestStudio() {
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    setArtLoading(true);
+    fetchArtList()
+      .then((items) => {
+        if (cancelled) return;
+        setDesignerArt(items);
+        setArtError("");
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setArtError(
+          err instanceof Error ? err.message : "Failed to load designer art"
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setArtLoading(false);
       });
     return () => {
       cancelled = true;
@@ -322,6 +377,77 @@ export function QuestStudio() {
         (_, index) => index !== objectiveIndex
       ),
     });
+  }
+
+  const designerRewardOptions: RewardOption[] = designerArt.map((item) => ({
+    source: "art",
+    id: item.name,
+    name: humanizeName(item.name),
+    image: item.url,
+    note: `Designer art · ${item.name}`,
+  }));
+  const allRewardOptions: RewardOption[] = [
+    ...BUILTIN_REWARD_OPTIONS,
+    ...designerRewardOptions,
+  ];
+  const rewardQuery = resourceSearch.trim().toLowerCase();
+  const filteredRewardOptions = allRewardOptions.filter((option) =>
+    [option.name, option.id, option.note].some((value) =>
+      value.toLowerCase().includes(rewardQuery)
+    )
+  );
+  const rewardOptionFor = (reward: QuestRewardDef | undefined) => {
+    if (!reward) return null;
+    if (reward.resource) {
+      return (
+        allRewardOptions.find(
+          (option) =>
+            option.source === "resource" && option.id === reward.resource
+        ) ?? {
+          source: "resource" as const,
+          id: reward.resource,
+          name: reward.resource,
+          image: "",
+          note: `Built-in resource · ${reward.resource}`,
+        }
+      );
+    }
+    if (reward.art) {
+      return (
+        allRewardOptions.find(
+          (option) => option.source === "art" && option.id === reward.art
+        ) ?? {
+          source: "art" as const,
+          id: reward.art,
+          name: humanizeName(reward.art),
+          image: `/art/${encodeURIComponent(reward.art)}.png`,
+          note: `Designer art · ${reward.art}`,
+        }
+      );
+    }
+    return null;
+  };
+  const selectedRewardOption = rewardOptionFor(selectedQuest?.reward);
+
+  function openRewardPicker() {
+    setResourceSearch("");
+    setRewardPickerOpen(true);
+  }
+
+  function chooseRewardOption(option: RewardOption) {
+    if (!selectedQuest) return;
+    const current = selectedQuest.reward;
+    const previous = rewardOptionFor(current);
+    const autoName =
+      !current?.name.trim() ||
+      (previous !== null && current.name.trim() === previous.name);
+    const next: QuestRewardDef = {
+      name: autoName ? option.name : current?.name ?? option.name,
+    };
+    if (option.source === "resource") next.resource = option.id;
+    else next.art = option.id;
+    updateSelectedQuest({ reward: next });
+    setRewardPickerOpen(false);
   }
 
   function updateReward(patch: Partial<QuestRewardDef>) {
@@ -631,42 +757,58 @@ export function QuestStudio() {
               </section>
 
               <section className="quests-card">
-                <h3>Reward</h3>
-                <div className="quests-grid-2">
-                  <label className="quests-field">
-                    Reward item name
-                    <input
-                      value={selectedQuest.reward?.name ?? ""}
-                      placeholder="e.g. Cooking Pot"
-                      onChange={(e) => updateReward({ name: e.target.value })}
-                    />
-                  </label>
-                  <label className="quests-field">
-                    Resource key
-                    <input
-                      value={selectedQuest.reward?.resource ?? ""}
-                      placeholder="e.g. cookingPot"
-                      spellCheck={false}
-                      onChange={(e) =>
-                        updateReward({ resource: e.target.value })
-                      }
-                    />
-                  </label>
+                <div className="quests-card-head">
+                  <h3>Reward</h3>
+                  {selectedQuest.reward && (
+                    <button
+                      className="quests-small"
+                      onClick={() => updateSelectedQuest({ reward: undefined })}
+                    >
+                      Clear reward
+                    </button>
+                  )}
                 </div>
                 <label className="quests-field">
-                  Designer art name (optional)
+                  Reward item name
                   <input
-                    value={selectedQuest.reward?.art ?? ""}
-                    placeholder="e.g. purple-gem"
-                    spellCheck={false}
-                    onChange={(e) => updateReward({ art: e.target.value })}
+                    value={selectedQuest.reward?.name ?? ""}
+                    placeholder="e.g. Cooking Pot"
+                    onChange={(e) => updateReward({ name: e.target.value })}
                   />
-                  <span className="quests-hint">
-                    Resource key comes from Resources.ts; art name loads
-                    /art/&lt;name&gt;.png. Leave all reward fields blank for
-                    no reward.
-                  </span>
                 </label>
+                <div className="quests-field">
+                  Reward resource
+                  <button
+                    type="button"
+                    className="quests-resource-picker"
+                    onClick={openRewardPicker}
+                  >
+                    {selectedRewardOption ? (
+                      <>
+                        {selectedRewardOption.image ? (
+                          <img
+                            className="quests-resource-picker-img"
+                            src={selectedRewardOption.image}
+                            alt=""
+                          />
+                        ) : null}
+                        <span className="quests-resource-picker-text">
+                          <strong>{selectedRewardOption.name}</strong>
+                          <small>{selectedRewardOption.note}</small>
+                        </span>
+                      </>
+                    ) : (
+                      <span className="quests-resource-placeholder">
+                        Choose a reward resource…
+                      </span>
+                    )}
+                  </button>
+                  <span className="quests-hint">
+                    Pick from all built-in pickup resources and designer art.
+                    The selected resource is given to the player when the quest
+                    is turned in.
+                  </span>
+                </div>
               </section>
 
               <section className="quests-card">
@@ -717,6 +859,76 @@ export function QuestStudio() {
           )}
         </main>
       </div>
+      {rewardPickerOpen && (
+        <Modal
+          title="Choose reward resource"
+          className="quests-resource-modal"
+          onClose={() => setRewardPickerOpen(false)}
+          footer={
+            <button
+              className="ui-modal-btn"
+              onClick={() => setRewardPickerOpen(false)}
+            >
+              Cancel
+            </button>
+          }
+        >
+          <input
+            autoFocus
+            type="search"
+            className="quests-resource-search"
+            placeholder="Search resources…"
+            value={resourceSearch}
+            onChange={(e) => setResourceSearch(e.target.value)}
+            aria-label="Search reward resources"
+          />
+          {artError && (
+            <p className="quests-hint">
+              Could not load designer art: {artError}
+            </p>
+          )}
+          {filteredRewardOptions.length === 0 ? (
+            <p className="quests-resource-empty">
+              {artLoading
+                ? "Loading resources…"
+                : "No resources match your search."}
+            </p>
+          ) : (
+            <div className="quests-resource-grid" role="listbox">
+              {filteredRewardOptions.map((option) => {
+                const isSelected =
+                  selectedQuest?.reward?.resource ===
+                    (option.source === "resource" ? option.id : undefined) &&
+                  selectedQuest?.reward?.art ===
+                    (option.source === "art" ? option.id : undefined);
+                return (
+                  <button
+                    key={`${option.source}:${option.id}`}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    className={`quests-resource-card${
+                      isSelected ? " selected" : ""
+                    }`}
+                    onClick={() => chooseRewardOption(option)}
+                  >
+                    <span className="quests-resource-thumb">
+                      <img src={option.image} alt="" />
+                    </span>
+                    <span className="quests-resource-name">{option.name}</span>
+                    <span className="quests-resource-key">{option.id}</span>
+                  </button>
+                );
+              })}
+              {artLoading && (
+                <p className="quests-resource-loading">
+                  Loading designer art…
+                </p>
+              )}
+            </div>
+          )}
+        </Modal>
+      )}
     </div>
   );
 }
