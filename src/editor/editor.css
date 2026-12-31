@@ -112,9 +112,17 @@
   color: #c8d0de !important;
 }
 
+.editor-sidebar .editor-section-toggle:focus {
+  outline: none;
+}
+
 .editor-sidebar .editor-section-toggle:focus-visible {
-  outline: 2px solid #f0a04b;
-  outline-offset: 2px;
+  outline: none;
+  color: #c8d0de !important;
+  text-decoration: underline;
+  text-decoration-color: #6f788a;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
 }
 
 .editor-section-caret {
