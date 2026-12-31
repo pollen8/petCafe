@@ -269,11 +269,11 @@
   outline: 2px solid #ffcc00;
 }
 
-.editor-tile-swatch.in-fill-selection {
+.editor-tile-swatch.in-tile-selection {
   box-shadow: inset 0 0 0 2px #7fd7ff;
 }
 
-.editor-tile-swatch.in-fill-selection::after {
+.editor-tile-swatch.in-tile-selection::after {
   content: "";
   position: absolute;
   top: 2px;
