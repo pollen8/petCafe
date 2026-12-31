@@ -372,6 +372,30 @@
   line-height: 1.25;
 }
 
+.editor-brush-row {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.editor-brush-row .editor-brush-item {
+  flex: 1;
+  min-width: 0;
+}
+
+.editor-brush-delete {
+  flex-shrink: 0;
+  width: 24px;
+  padding: 0 !important;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.editor-brush-delete:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
 .editor-brush-item small {
   color: #8f98ab;
   font-size: 10px;
