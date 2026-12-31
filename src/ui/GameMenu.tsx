@@ -13,6 +13,7 @@ import "./ui.css";
 import "./gameMenu.css";
 
 type GameMenuProps = {
+  gameId: string;
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   captureSnapshot: () => GameSnapshot | null;
@@ -31,25 +32,28 @@ function formatSavedAt(timestamp: number): string {
 }
 
 export function GameMenu({
+  gameId,
   isOpen,
   onOpenChange,
   captureSnapshot,
   onLoadSnapshot,
   onNewGame,
 }: GameMenuProps) {
-  const [saves, setSaves] = useState<SavedGameMap>(() => loadSavedGames());
+  const [saves, setSaves] = useState<SavedGameMap>(() =>
+    loadSavedGames(gameId)
+  );
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
-    setSaves(loadSavedGames());
+    setSaves(loadSavedGames(gameId));
     setMessage(null);
     setBusy(false);
-  }, [isOpen]);
+  }, [isOpen, gameId]);
 
   function refreshSaves() {
-    setSaves(loadSavedGames());
+    setSaves(loadSavedGames(gameId));
   }
 
   function handleSave(slotId: SaveSlotId, label: string) {
@@ -58,7 +62,7 @@ export function GameMenu({
       setMessage("Nothing to save yet.");
       return;
     }
-    const saved = saveGameToSlot(slotId, snapshot);
+    const saved = saveGameToSlot(slotId, snapshot, gameId);
     if (!saved) {
       setMessage("Could not save: browser storage is unavailable.");
       return;
@@ -68,7 +72,7 @@ export function GameMenu({
   }
 
   async function handleLoad(slotId: SaveSlotId, label: string) {
-    const save = loadSavedGames()[slotId];
+    const save = loadSavedGames(gameId)[slotId];
     if (!save) return;
     setBusy(true);
     try {
@@ -87,7 +91,7 @@ export function GameMenu({
 
   function handleDelete(slotId: SaveSlotId, label: string) {
     if (!window.confirm(`Delete ${label}? This cannot be undone.`)) return;
-    if (!deleteSaveSlot(slotId)) {
+    if (!deleteSaveSlot(slotId, gameId)) {
       setMessage("Could not delete: browser storage is unavailable.");
       return;
     }

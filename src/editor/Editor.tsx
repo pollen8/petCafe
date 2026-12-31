@@ -13,6 +13,8 @@ import {
   registerTilesetDef,
   findPlaceableForObject,
   makeArtPlaceable,
+  makeItemPlaceable,
+  makeNpcPlaceable,
   type PlaceableDef,
   type TilesetDef,
 } from "../levels/catalog";
@@ -43,6 +45,7 @@ import {
 } from "./marquee";
 import { QUESTS, QUEST_DOCUMENT } from "../quests/quests";
 import {
+  ACTIVE_GAME,
   ANIMATION_DATABASE,
   AUDIO_DATABASE,
   DIALOGUE_DATABASE,
@@ -261,6 +264,15 @@ function tileSwatchStyle(
     backgroundSize: `${def.columns * w}px ${def.rows * h}px`,
   };
 }
+
+const GAME_PLACEABLES: PlaceableDef[] = [
+  ...ITEM_DATABASE.items
+    .filter((item) => !PLACEABLES.some((p) => p.itemId === item.id))
+    .map((item) => makeItemPlaceable(item)),
+  ...NPC_DATABASE.npcs
+    .filter((npc) => !PLACEABLES.some((p) => p.npcId === npc.id))
+    .map((npc) => makeNpcPlaceable(npc)),
+];
 
 function makeEmptyMap(id: string, width: number, height: number): Map {
   const size = width * height;
@@ -553,7 +565,11 @@ export function Editor() {
     Record<SidebarPanelId, boolean>
   >({ left: false, right: false });
 
-  const allPlaceables = [...PLACEABLES, ...customObjects];
+  const allPlaceables = [
+    ...PLACEABLES,
+    ...GAME_PLACEABLES,
+    ...customObjects,
+  ];
   const activeTheme =
     activeThemeId === "all"
       ? null
@@ -831,7 +847,7 @@ export function Editor() {
     }
     const previewPlaceable =
       tool === "object"
-        ? [...PLACEABLES, ...customObjects].find(
+        ? [...PLACEABLES, ...GAME_PLACEABLES, ...customObjects].find(
             (p) => p.key === selectedPlaceableKey
           ) ?? null
         : null;
@@ -3820,7 +3836,7 @@ export function Editor() {
   return (
     <div className="editor-root">
       <header className="editor-header">
-        <AppBrand current="editor" dirty={isDirty} />
+        <AppBrand current="editor" dirty={isDirty} gameName={ACTIVE_GAME.name} />
         <FileMenu
           items={[
             {
@@ -3863,6 +3879,13 @@ export function Editor() {
                   width: String(map.width),
                   height: String(map.height),
                 });
+              },
+            },
+            { divider: true },
+            {
+              label: "Games & Library…",
+              onSelect: () => {
+                window.location.href = "/games";
               },
             },
           ]}
@@ -3975,8 +3998,9 @@ export function Editor() {
             </label>
           </div>
           <p className="ui-modal-note">
-            Creates a {newWidth}×{newHeight} map. Use File → Save As to choose
-            where to store it under src/levels.
+            Creates a {newWidth}×{newHeight} map in “{ACTIVE_GAME.name}”. Use
+            File → Save As to choose its file path under this game's levels
+            folder.
           </p>
         </Modal>
       )}
@@ -4051,7 +4075,7 @@ export function Editor() {
           }
         >
           <label className="ui-form-field">
-            File path under src/levels
+            File path under this game's levels folder
             <input
               autoFocus
               value={dialog.file}

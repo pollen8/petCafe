@@ -13,6 +13,7 @@ import { NPC } from "../NPC/NPC";
 import { CaveLevel1 } from "../../levels/CaveLevel1";
 import { loadMapById } from "../../levels/mapRegistry";
 import { QuestManager } from "../../quests/QuestManager";
+import { ACTIVE_GAME } from "../../gameData";
 import { drawQuestLog, drawQuestTracker } from "../../quests/QuestHud";
 import type { GameSnapshot } from "../../save/types";
 
@@ -78,6 +79,7 @@ export class Main extends GameObject {
     return {
       schemaVersion: 1,
       version: 1,
+      gameId: ACTIVE_GAME.id,
       mapId: level.map.id,
       hero: {
         x: Math.round(hero.position.x / 16) * 16,

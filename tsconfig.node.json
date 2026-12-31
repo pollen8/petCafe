@@ -21,5 +21,13 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedSideEffectImports": true
   },
-  "include": ["vite.config.ts", "mapEditorPlugin.ts", "designerPlugin.ts", "questsPlugin.ts"]
+  "include": [
+    "vite.config.ts",
+    "gamesPlugin.ts",
+    "mapSerializer.ts",
+    "projectDataLoader.ts",
+    "mapEditorPlugin.ts",
+    "designerPlugin.ts",
+    "questsPlugin.ts"
+  ]
 }

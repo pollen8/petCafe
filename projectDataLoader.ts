@@ -3,6 +3,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { RESOURCE_PATHS } from "./src/gameData/resourcePaths.ts";
 import { TILESETS } from "./src/levels/catalog.ts";
+import type { Map } from "./src/levels/types.ts";
 import type {
   AssetInventory,
   GameDataInput,
@@ -15,8 +16,48 @@ import {
   validateProject,
 } from "./src/validation/projectValidator.ts";
 
-const ROOT = process.cwd();
-const LEVELS_DIR = path.join(ROOT, "src/levels");
+export const ROOT = process.cwd();
+export const GAMES_DIR = path.join(ROOT, "games");
+export const LIBRARY_DIR = path.join(ROOT, "library");
+export const ACTIVE_GAME_FILE = path.join(GAMES_DIR, "active.json");
+
+export type GameManifest = {
+  schemaVersion: number;
+  id: string;
+  name: string;
+  description: string;
+  entryMapId: string;
+};
+
+export type LibraryManifest = {
+  schemaVersion: number;
+  id: string;
+  name: string;
+  description: string;
+};
+
+export type ProjectOverrides = {
+  replaceMap?: { file: string; map: unknown };
+  replaceQuests?: unknown;
+  replaceGameData?: Partial<GameDataInput>;
+  extraArtNames?: string[];
+  extraPublicFiles?: string[];
+};
+
+export type GameLoadOptions = ProjectOverrides & { gameId?: string };
+
+const GAME_DATA_FILES = [
+  "items",
+  "npcs",
+  "dialogues",
+  "animations",
+  "audio",
+  "quests",
+] as const;
+type GameDataKey = (typeof GAME_DATA_FILES)[number];
+
+export type GameDataDocuments = Record<GameDataKey, unknown>;
+
 const PUBLIC_DIR = path.join(ROOT, "public");
 const SKIP_MAP_FILES = new Set([
   "types.ts",
@@ -28,17 +69,127 @@ const SKIP_MAP_FILES = new Set([
   "OutdoorLevel.ts",
 ]);
 
-export type ProjectOverrides = {
-  replaceMap?: { file: string; map: unknown };
-  replaceQuests?: unknown;
-  extraArtNames?: string[];
-  extraPublicFiles?: string[];
-};
-
 let importNonce = 0;
 
-function readJson(relativePath: string): unknown {
-  return JSON.parse(fs.readFileSync(path.join(ROOT, relativePath), "utf-8"));
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function readJsonFile(filePath: string): unknown {
+  return JSON.parse(fs.readFileSync(filePath, "utf-8"));
+}
+
+function writeJsonFile(filePath: string, value: unknown): void {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, JSON.stringify(value, null, 2) + "\n", "utf-8");
+}
+
+export function isValidGameId(id: string): boolean {
+  return /^[a-z0-9][a-z0-9_-]{0,63}$/.test(id);
+}
+
+export function listGameManifests(): GameManifest[] {
+  if (!fs.existsSync(GAMES_DIR)) return [];
+  const manifests: GameManifest[] = [];
+  for (const entry of fs.readdirSync(GAMES_DIR, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const manifestFile = path.join(GAMES_DIR, entry.name, "game.json");
+    if (!fs.existsSync(manifestFile)) continue;
+    try {
+      const parsed = readJsonFile(manifestFile);
+      if (!isRecord(parsed)) continue;
+      if (typeof parsed.id !== "string" || typeof parsed.name !== "string") {
+        continue;
+      }
+      manifests.push({
+        schemaVersion:
+          typeof parsed.schemaVersion === "number" ? parsed.schemaVersion : 1,
+        id: parsed.id,
+        name: parsed.name,
+        description:
+          typeof parsed.description === "string" ? parsed.description : "",
+        entryMapId:
+          typeof parsed.entryMapId === "string" ? parsed.entryMapId : "start",
+      });
+    } catch {
+      // Invalid manifests are reported by explicit validation/load.
+    }
+  }
+  return manifests.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function getActiveGameId(): string {
+  const manifests = listGameManifests();
+  const ids = new Set(manifests.map((manifest) => manifest.id));
+  try {
+    if (fs.existsSync(ACTIVE_GAME_FILE)) {
+      const parsed = readJsonFile(ACTIVE_GAME_FILE);
+      if (
+        isRecord(parsed) &&
+        typeof parsed.activeGameId === "string" &&
+        ids.has(parsed.activeGameId)
+      ) {
+        return parsed.activeGameId;
+      }
+    }
+  } catch {
+    // fall through to first game
+  }
+  if (manifests[0]) return manifests[0].id;
+  return "pet-cafe";
+}
+
+export function setActiveGameId(gameId: string): void {
+  writeJsonFile(ACTIVE_GAME_FILE, { schemaVersion: 1, activeGameId: gameId });
+}
+
+export function getGameDir(gameId: string): string {
+  const dir = path.resolve(GAMES_DIR, gameId);
+  if (!dir.startsWith(GAMES_DIR + path.sep)) {
+    throw new Error(`Invalid game ID "${gameId}"`);
+  }
+  return dir;
+}
+
+export function readGameManifest(gameId: string): GameManifest | undefined {
+  const manifestFile = path.join(getGameDir(gameId), "game.json");
+  if (!fs.existsSync(manifestFile)) return undefined;
+  const parsed = readJsonFile(manifestFile);
+  if (!isRecord(parsed)) return undefined;
+  return {
+    schemaVersion:
+      typeof parsed.schemaVersion === "number" ? parsed.schemaVersion : 1,
+    id: typeof parsed.id === "string" ? parsed.id : gameId,
+    name: typeof parsed.name === "string" ? parsed.name : gameId,
+    description:
+      typeof parsed.description === "string" ? parsed.description : "",
+    entryMapId:
+      typeof parsed.entryMapId === "string" ? parsed.entryMapId : "start",
+  };
+}
+
+export function readGameDataDocuments(
+  gameId: string,
+  overrides: Partial<GameDataDocuments> = {}
+): GameDataDocuments {
+  const dataDir = path.join(getGameDir(gameId), "data");
+  const result = {} as GameDataDocuments;
+  for (const key of GAME_DATA_FILES) {
+    if (overrides[key] !== undefined) {
+      result[key] = overrides[key];
+      continue;
+    }
+    const file = path.join(dataDir, `${key}.json`);
+    result[key] =
+      fs.existsSync(file)
+        ? readJsonFile(file)
+        : { schemaVersion: 1, ...(key === "quests" ? { quests: [] } : {}) };
+  }
+  return result;
+}
+
+function gameDataFilePath(gameId: string, key: GameDataKey): string {
+  return `games/${gameId}/data/${key}.json`;
 }
 
 function listMapFiles(dir: string, base = ""): string[] {
@@ -58,6 +209,10 @@ function listMapFiles(dir: string, base = ""): string[] {
   return out;
 }
 
+export function listGameLevelFiles(gameId: string): string[] {
+  return listMapFiles(path.join(getGameDir(gameId), "levels"));
+}
+
 function listPublicFiles(dir: string, base = ""): string[] {
   const out: string[] = [];
   if (!fs.existsSync(dir)) return out;
@@ -73,7 +228,10 @@ function listPublicFiles(dir: string, base = ""): string[] {
   return out;
 }
 
-function buildAssets(extraArtNames: string[] = [], extraPublicFiles: string[] = []): AssetInventory {
+function buildAssets(
+  extraArtNames: string[] = [],
+  extraPublicFiles: string[] = []
+): AssetInventory {
   const publicFiles = new Set([...listPublicFiles(PUBLIC_DIR), ...extraPublicFiles]);
   const artNames = new Set(
     [...publicFiles]
@@ -93,35 +251,54 @@ function buildAssets(extraArtNames: string[] = [], extraPublicFiles: string[] = 
   };
 }
 
-async function loadMaps(overrides: ProjectOverrides): Promise<MapEntry[]> {
-  const entries: MapEntry[] = [];
-  const files = listMapFiles(LEVELS_DIR);
-  const replaceFile = overrides.replaceMap?.file;
-  const normalizedReplaceFile = replaceFile
-    ? replaceFile.replace(/\\/g, "/").replace(/^\/+/, "")
-    : undefined;
+async function importMapModule(absPath: string): Promise<unknown> {
+  const url = `${pathToFileURL(absPath).href}?validate=${Date.now()}-${importNonce++}`;
+  try {
+    const mod = (await import(url)) as { map?: unknown };
+    return mod.map;
+  } catch (err) {
+    throw new Error(
+      `Failed to load map ${absPath}: ${
+        err instanceof Error ? err.message : String(err)
+      }`
+    );
+  }
+}
 
+export async function loadGameMapsForApi(
+  gameId: string
+): Promise<Array<{ file: string; map: Map }>> {
+  const levelsDir = path.join(getGameDir(gameId), "levels");
+  const files = listMapFiles(levelsDir);
+  const out: Array<{ file: string; map: Map }> = [];
   for (const file of files) {
-    const normalized = `src/levels/${file}`;
-    if (normalized === normalizedReplaceFile) continue;
-    const abs = path.join(LEVELS_DIR, file);
-    const url = `${pathToFileURL(abs).href}?validate=${Date.now()}-${importNonce++}`;
-    try {
-      const mod = (await import(url)) as { map?: unknown };
-      entries.push({ file: normalized, map: mod.map });
-    } catch (err) {
-      throw new Error(
-        `Failed to load map ${normalized}: ${
-          err instanceof Error ? err.message : String(err)
-        }`
-      );
-    }
+    const abs = path.join(levelsDir, file);
+    const map = await importMapModule(abs);
+    if (map) out.push({ file, map: map as Map });
+  }
+  return out;
+}
+
+async function loadGameMaps(
+  gameId: string,
+  overrides: ProjectOverrides
+): Promise<MapEntry[]> {
+  const levelsDir = path.join(getGameDir(gameId), "levels");
+  const files = listMapFiles(levelsDir);
+  const replaceFile = overrides.replaceMap?.file
+    ? overrides.replaceMap.file.replace(/\\/g, "/").replace(/^\/+/, "")
+    : undefined;
+  const entries: MapEntry[] = [];
+  for (const file of files) {
+    if (file === replaceFile) continue;
+    const abs = path.join(levelsDir, file);
+    const map = await importMapModule(abs);
+    entries.push({ file: `games/${gameId}/levels/${file}`, map });
   }
   if (overrides.replaceMap) {
-    const file = normalizedReplaceFile ?? overrides.replaceMap.file;
-    if (!file) throw new Error("replaceMap requires a file path");
+    const file = replaceFile ?? overrides.replaceMap.file;
     entries.push({
-      file,
+      file: `games/${gameId}/levels/${file}`,
       map: overrides.replaceMap.map,
     });
   }
@@ -129,41 +306,163 @@ async function loadMaps(overrides: ProjectOverrides): Promise<MapEntry[]> {
 }
 
 export async function loadProjectData(
-  overrides: ProjectOverrides = {}
+  options: GameLoadOptions = {}
 ): Promise<ProjectDataInput> {
-  const gameData: GameDataInput = {
-    items: readJson("src/gameData/items.json"),
-    npcs: readJson("src/gameData/npcs.json"),
-    dialogues: readJson("src/gameData/dialogues.json"),
-    animations: readJson("src/gameData/animations.json"),
-    audio: readJson("src/gameData/audio.json"),
-    quests:
-      overrides.replaceQuests !== undefined
-        ? overrides.replaceQuests
-        : readJson("src/quests/quests.json"),
-  };
-  const maps = await loadMaps(overrides);
+  const gameId = options.gameId ?? getActiveGameId();
+  const gameData = readGameDataDocuments(gameId, {
+    ...(options.replaceGameData ?? {}),
+    ...(options.replaceQuests !== undefined
+      ? { quests: options.replaceQuests }
+      : {}),
+  });
+  const maps = await loadGameMaps(gameId, options);
   return {
-    ...gameData,
+    items: gameData.items,
+    npcs: gameData.npcs,
+    dialogues: gameData.dialogues,
+    animations: gameData.animations,
+    audio: gameData.audio,
+    quests: gameData.quests,
     maps,
     tilesets: TILESETS,
-    assets: buildAssets(
-      overrides.extraArtNames,
-      overrides.extraPublicFiles
-    ),
+    assets: buildAssets(options.extraArtNames, options.extraPublicFiles),
+    dataFiles: {
+      items: gameDataFilePath(gameId, "items"),
+      npcs: gameDataFilePath(gameId, "npcs"),
+      dialogues: gameDataFilePath(gameId, "dialogues"),
+      animations: gameDataFilePath(gameId, "animations"),
+      audio: gameDataFilePath(gameId, "audio"),
+      quests: gameDataFilePath(gameId, "quests"),
+    },
   };
 }
 
 export async function validateProjectWithOverrides(
-  overrides: ProjectOverrides = {}
-): Promise<{ issues: ValidationIssue[]; errors: ValidationIssue[]; warnings: ValidationIssue[] }> {
-  const data = await loadProjectData(overrides);
+  overrides: GameLoadOptions = {}
+): Promise<{
+  issues: ValidationIssue[];
+  errors: ValidationIssue[];
+  warnings: ValidationIssue[];
+  gameId: string;
+}> {
+  const gameId = overrides.gameId ?? getActiveGameId();
+  const data = await loadProjectData({ ...overrides, gameId });
   const issues = validateProject(data);
   return {
     issues,
     errors: issues.filter((issue) => issue.severity === "error"),
     warnings: issues.filter((issue) => issue.severity === "warning"),
+    gameId,
   };
+}
+
+export function readLibraryManifest(): LibraryManifest {
+  const manifestFile = path.join(LIBRARY_DIR, "library.json");
+  if (!fs.existsSync(manifestFile)) {
+    return {
+      schemaVersion: 1,
+      id: "common",
+      name: "Common Library",
+      description: "",
+    };
+  }
+  const parsed = readJsonFile(manifestFile);
+  if (!isRecord(parsed)) {
+    return {
+      schemaVersion: 1,
+      id: "common",
+      name: "Common Library",
+      description: "",
+    };
+  }
+  return {
+    schemaVersion:
+      typeof parsed.schemaVersion === "number" ? parsed.schemaVersion : 1,
+    id: typeof parsed.id === "string" ? parsed.id : "common",
+    name: typeof parsed.name === "string" ? parsed.name : "Common Library",
+    description:
+      typeof parsed.description === "string" ? parsed.description : "",
+  };
+}
+
+export type LibraryDocuments = {
+  items: unknown;
+  npcs: unknown;
+  dialogues: unknown;
+  animations: unknown;
+  audio: unknown;
+};
+
+export function readLibraryDocuments(): LibraryDocuments {
+  const read = (key: string, fallback: unknown): unknown => {
+    const file = path.join(LIBRARY_DIR, "data", `${key}.json`);
+    return fs.existsSync(file) ? readJsonFile(file) : fallback;
+  };
+  return {
+    items: read("items", { schemaVersion: 1, items: [] }),
+    npcs: read("npcs", { schemaVersion: 1, npcs: [] }),
+    dialogues: read("dialogues", { schemaVersion: 1, nodes: [] }),
+    animations: read("animations", { schemaVersion: 1, animations: [] }),
+    audio: read("audio", { schemaVersion: 1, sounds: [] }),
+  };
+}
+
+export function validateLibrary(): {
+  issues: ValidationIssue[];
+  errors: ValidationIssue[];
+  warnings: ValidationIssue[];
+} {
+  const library = readLibraryDocuments();
+  const issues = validateProject({
+    items: library.items,
+    npcs: library.npcs,
+    dialogues: library.dialogues,
+    animations: library.animations,
+    audio: library.audio,
+    quests: { schemaVersion: 1, quests: [] },
+    maps: [],
+    tilesets: TILESETS,
+    assets: buildAssets(),
+    dataFiles: {
+      items: "library/data/items.json",
+      npcs: "library/data/npcs.json",
+      dialogues: "library/data/dialogues.json",
+      animations: "library/data/animations.json",
+      audio: "library/data/audio.json",
+      quests: "library/data/quests.json",
+    },
+  });
+  return {
+    issues,
+    errors: issues.filter((issue) => issue.severity === "error"),
+    warnings: issues.filter((issue) => issue.severity === "warning"),
+  };
+}
+
+export async function validateAllProjects(): Promise<{
+  games: Array<{
+    gameId: string;
+    issues: ValidationIssue[];
+    errors: ValidationIssue[];
+    warnings: ValidationIssue[];
+  }>;
+  library: {
+    issues: ValidationIssue[];
+    errors: ValidationIssue[];
+    warnings: ValidationIssue[];
+  };
+}> {
+  const games = [];
+  for (const manifest of listGameManifests()) {
+    const result = await validateProjectWithOverrides({ gameId: manifest.id });
+    games.push({
+      gameId: manifest.id,
+      issues: result.issues,
+      errors: result.errors,
+      warnings: result.warnings,
+    });
+  }
+  return { games, library: validateLibrary() };
 }
 
 export function formatErrors(issues: ValidationIssue[]): string {

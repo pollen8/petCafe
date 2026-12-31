@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "items": [
+    {
+      "id": "item.box",
+      "name": "Box",
+      "resourceKey": "box"
+    },
+    {
+      "id": "item.octopus",
+      "name": "Octopus",
+      "resourceKey": "octopus",
+      "aliases": ["octopuses"]
+    },
+    {
+      "id": "item.cooking-pot",
+      "name": "Cooking Pot",
+      "resourceKey": "cookingPot",
+      "aliases": ["cookingPot"]
+    },
+    {
+      "id": "item.portal",
+      "name": "Portal",
+      "resourceKey": "portal"
+    },
+    {
+      "id": "item.shop",
+      "name": "Shop",
+      "resourceKey": "shop"
+    },
+    {
+      "id": "item.storage",
+      "name": "Storage",
+      "resourceKey": "storage"
+    },
+    {
+      "id": "item.frame",
+      "name": "Frame",
+      "resourceKey": "frame"
+    },
+    {
+      "id": "item.stone",
+      "name": "Stone",
+      "resourceKey": "stone"
+    },
+    {
+      "id": "item.rod",
+      "name": "Rod",
+      "resourceKey": "rod"
+    },
+    {
+      "id": "item.purple-gem",
+      "name": "Crystal",
+      "art": "purple-gem",
+      "aliases": ["purple-gem", "purple gem", "crystal", "crystals"]
+    },
+    {
+      "id": "item.cat-less-demented",
+      "name": "Cat",
+      "art": "cat-less-demented",
+      "aliases": ["cat-less-demented"]
+    }
+  ]
+}

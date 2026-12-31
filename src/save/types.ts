@@ -1,7 +1,7 @@
 export type HeroFacing = "up" | "down" | "left" | "right";
 
 export type SavedInventoryItem = {
-  /** Stable item ID from src/gameData/items.json */
+  /** Stable item ID from the active game item registry */
   itemId?: string;
   name: string;
   count: number;
@@ -21,6 +21,8 @@ export type SavedQuestState = {
 export type GameSnapshot = {
   schemaVersion: 1;
   version: 1;
+  /** Stable ID of the game this save belongs to. Optional for legacy saves. */
+  gameId?: string;
   mapId: string;
   hero: {
     x: number;

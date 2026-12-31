@@ -1,7 +1,16 @@
 import type { GameSnapshot } from "./types";
 
-const SAVES_KEY = "petcafe.saves.v1";
-const AUTOSAVE_KEY = "petcafe.autosave.v1";
+const LEGACY_SAVES_KEY = "petcafe.saves.v1";
+const LEGACY_AUTOSAVE_KEY = "petcafe.autosave.v1";
+const DEFAULT_GAME_ID = "pet-cafe";
+
+function savesKey(gameId: string): string {
+  return `${LEGACY_SAVES_KEY}:${gameId}`;
+}
+
+function autosaveKey(gameId: string): string {
+  return `${LEGACY_AUTOSAVE_KEY}:${gameId}`;
+}
 
 export const SAVE_SLOTS = [
   { id: "slot-1", label: "Save 1" },
@@ -47,6 +56,9 @@ function isFacing(value: unknown): value is GameSnapshot["hero"]["facing"] {
 
 function isGameSnapshot(value: unknown): value is GameSnapshot {
   if (!isRecord(value) || value.version !== 1) return false;
+  if (value.gameId !== undefined && typeof value.gameId !== "string") {
+    return false;
+  }
   if (typeof value.mapId !== "string" || !value.mapId) return false;
   if (!isRecord(value.hero)) return false;
   if (
@@ -141,56 +153,81 @@ function writeJson(key: string, value: unknown): boolean {
   }
 }
 
-export function loadSavedGames(): SavedGameMap {
-  const raw = readJson(SAVES_KEY);
-  if (!isRecord(raw)) return {};
+function snapshotBelongsToGame(snapshot: GameSnapshot, gameId: string): boolean {
+  if (snapshot.gameId) return snapshot.gameId === gameId;
+  return gameId === DEFAULT_GAME_ID;
+}
+
+export function loadSavedGames(gameId = DEFAULT_GAME_ID): SavedGameMap {
+  const scoped = readJson(savesKey(gameId));
+  const legacy =
+    gameId === DEFAULT_GAME_ID ? readJson(LEGACY_SAVES_KEY) : null;
+  const sources = [
+    ...(isRecord(legacy) ? [legacy] : []),
+    ...(isRecord(scoped) ? [scoped] : []),
+  ];
+  if (sources.length === 0) return {};
   const result: SavedGameMap = {};
-  for (const slot of SAVE_SLOTS) {
-    const entry = raw[slot.id];
-    if (!isRecord(entry)) continue;
-    if (!isGameSnapshot(entry.snapshot)) continue;
-    if (typeof entry.updatedAt !== "number") continue;
-    result[slot.id] = {
-      slotId: slot.id,
-      updatedAt: entry.updatedAt,
-      snapshot: entry.snapshot,
-    };
+  for (const source of sources) {
+    for (const slot of SAVE_SLOTS) {
+      const entry = source[slot.id];
+      if (!isRecord(entry)) continue;
+      if (!isGameSnapshot(entry.snapshot)) continue;
+      if (!snapshotBelongsToGame(entry.snapshot, gameId)) continue;
+      if (typeof entry.updatedAt !== "number") continue;
+      result[slot.id] = {
+        slotId: slot.id,
+        updatedAt: entry.updatedAt,
+        snapshot: entry.snapshot,
+      };
+    }
   }
   return result;
 }
 
 export function saveGameToSlot(
   slotId: SaveSlotId,
-  snapshot: GameSnapshot
+  snapshot: GameSnapshot,
+  gameId = snapshot.gameId ?? DEFAULT_GAME_ID
 ): SavedGame | null {
-  const saves = loadSavedGames();
+  const saves = loadSavedGames(gameId);
   const saved: SavedGame = {
     slotId,
     updatedAt: Date.now(),
-    snapshot,
+    snapshot: { ...snapshot, gameId },
   };
   saves[slotId] = saved;
-  return writeJson(SAVES_KEY, saves) ? saved : null;
+  return writeJson(savesKey(gameId), saves) ? saved : null;
 }
 
-export function deleteSaveSlot(slotId: SaveSlotId): boolean {
-  const saves = loadSavedGames();
+export function deleteSaveSlot(
+  slotId: SaveSlotId,
+  gameId = DEFAULT_GAME_ID
+): boolean {
+  const saves = loadSavedGames(gameId);
   delete saves[slotId];
-  return writeJson(SAVES_KEY, saves);
+  return writeJson(savesKey(gameId), saves);
 }
 
-export function saveAutosave(snapshot: GameSnapshot): boolean {
+export function saveAutosave(
+  snapshot: GameSnapshot,
+  gameId = snapshot.gameId ?? DEFAULT_GAME_ID
+): boolean {
   const autosave: StoredAutosave = {
     updatedAt: Date.now(),
-    snapshot,
+    snapshot: { ...snapshot, gameId },
   };
-  return writeJson(AUTOSAVE_KEY, autosave);
+  return writeJson(autosaveKey(gameId), autosave);
 }
 
-export function loadAutosave(): StoredAutosave | null {
-  const raw = readJson(AUTOSAVE_KEY);
+export function loadAutosave(gameId = DEFAULT_GAME_ID): StoredAutosave | null {
+  let raw = readJson(autosaveKey(gameId));
+  if (!isRecord(raw) && gameId === DEFAULT_GAME_ID) {
+    raw = readJson(LEGACY_AUTOSAVE_KEY);
+  }
   if (!isRecord(raw)) return null;
   if (!isGameSnapshot(raw.snapshot)) return null;
+  if (!snapshotBelongsToGame(raw.snapshot, gameId)) return null;
   if (typeof raw.updatedAt !== "number") return null;
   return {
     updatedAt: raw.updatedAt,
@@ -198,9 +235,12 @@ export function loadAutosave(): StoredAutosave | null {
   };
 }
 
-export function clearAutosave(): boolean {
+export function clearAutosave(gameId = DEFAULT_GAME_ID): boolean {
   try {
-    window.localStorage.removeItem(AUTOSAVE_KEY);
+    window.localStorage.removeItem(autosaveKey(gameId));
+    if (gameId === DEFAULT_GAME_ID) {
+      window.localStorage.removeItem(LEGACY_AUTOSAVE_KEY);
+    }
     return true;
   } catch {
     return false;

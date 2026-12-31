@@ -368,6 +368,20 @@
   color: #8b94a6;
 }
 
+.ui-app-game {
+  margin-left: 4px;
+  padding: 1px 6px;
+  border: 1px solid #3e4656;
+  border-radius: 999px;
+  background: #252a33;
+  color: #b7c5df;
+  font-size: 10px;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .ui-app-swap {
   margin-left: 2px;
   color: #7f899c;

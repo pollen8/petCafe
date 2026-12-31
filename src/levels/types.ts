@@ -10,11 +10,11 @@ export type MapObject = {
   /** Size in px (also the draw size for generic Pickups) */
   width: number;
   height: number;
-  /** Stable item ID from src/gameData/items.json (Pickup / Rod) */
+  /** Stable item ID from the active game item registry (Pickup / Rod) */
   itemId?: string;
-  /** Stable NPC ID from src/gameData/npcs.json */
+  /** Stable NPC ID from the active game NPC registry */
   npcId?: string;
-  /** Stable dialogue node ID from src/gameData/dialogues.json */
+  /** Stable dialogue node ID from the active game dialogue registry */
   dialogueId?: string;
   /** NPC visual variant: "knight" | "bunny" | "bobin" (legacy / derived from NPC def) */
   variant?: string;

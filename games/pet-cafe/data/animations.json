@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "animations": [
+    {
+      "id": "anim.hero.walk.down",
+      "name": "Hero walk down",
+      "duration": 400,
+      "frames": [
+        { "time": 0, "frame": 1 },
+        { "time": 100, "frame": 0 },
+        { "time": 200, "frame": 1 },
+        { "time": 300, "frame": 2 }
+      ]
+    },
+    {
+      "id": "anim.hero.walk.right",
+      "name": "Hero walk right",
+      "duration": 400,
+      "frames": [
+        { "time": 0, "frame": 4 },
+        { "time": 100, "frame": 3 },
+        { "time": 200, "frame": 4 },
+        { "time": 300, "frame": 5 }
+      ]
+    },
+    {
+      "id": "anim.hero.walk.up",
+      "name": "Hero walk up",
+      "duration": 400,
+      "frames": [
+        { "time": 0, "frame": 7 },
+        { "time": 100, "frame": 6 },
+        { "time": 200, "frame": 7 },
+        { "time": 300, "frame": 8 }
+      ]
+    },
+    {
+      "id": "anim.hero.walk.left",
+      "name": "Hero walk left",
+      "duration": 400,
+      "frames": [
+        { "time": 0, "frame": 10 },
+        { "time": 100, "frame": 9 },
+        { "time": 200, "frame": 10 },
+        { "time": 300, "frame": 11 }
+      ]
+    },
+    {
+      "id": "anim.hero.stand.down",
+      "name": "Hero stand down",
+      "duration": 400,
+      "frames": [{ "time": 0, "frame": 1 }]
+    },
+    {
+      "id": "anim.hero.stand.right",
+      "name": "Hero stand right",
+      "duration": 400,
+      "frames": [{ "time": 0, "frame": 4 }]
+    },
+    {
+      "id": "anim.hero.stand.up",
+      "name": "Hero stand up",
+      "duration": 400,
+      "frames": [{ "time": 0, "frame": 7 }]
+    },
+    {
+      "id": "anim.hero.stand.left",
+      "name": "Hero stand left",
+      "duration": 400,
+      "frames": [{ "time": 0, "frame": 10 }]
+    },
+    {
+      "id": "anim.hero.pickup.down",
+      "name": "Hero pick up down",
+      "duration": 400,
+      "frames": [{ "time": 0, "frame": 12 }]
+    },
+    {
+      "id": "anim.npc.bunny.loop",
+      "name": "Bunny idle loop",
+      "duration": 800,
+      "frames": [
+        { "time": 0, "frame": 0 },
+        { "time": 100, "frame": 1 },
+        { "time": 200, "frame": 2 },
+        { "time": 300, "frame": 3 },
+        { "time": 400, "frame": 4 },
+        { "time": 500, "frame": 5 },
+        { "time": 600, "frame": 6 },
+        { "time": 700, "frame": 7 }
+      ]
+    },
+    {
+      "id": "anim.npc.bobin.loop",
+      "name": "Bobin idle loop",
+      "duration": 800,
+      "frames": [
+        { "time": 0, "frame": 0 },
+        { "time": 100, "frame": 1 },
+        { "time": 200, "frame": 2 },
+        { "time": 300, "frame": 3 },
+        { "time": 400, "frame": 4 },
+        { "time": 500, "frame": 5 },
+        { "time": 600, "frame": 6 },
+        { "time": 700, "frame": 7 }
+      ]
+    }
+  ]
+}

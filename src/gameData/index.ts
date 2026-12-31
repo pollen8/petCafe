@@ -1,8 +1,4 @@
-import animationsData from "./animations.json" with { type: "json" };
-import audioData from "./audio.json" with { type: "json" };
-import dialoguesData from "./dialogues.json" with { type: "json" };
-import itemsData from "./items.json" with { type: "json" };
-import npcsData from "./npcs.json" with { type: "json" };
+import { ACTIVE_GAME_DATA } from "virtual:active-game";
 import { RESOURCE_PATHS } from "./resourcePaths.ts";
 import type {
   AnimationDatabase,
@@ -17,11 +13,14 @@ import type {
   NpcDef,
 } from "./types.ts";
 
-export const ITEM_DATABASE = itemsData as ItemDatabase;
-export const NPC_DATABASE = npcsData as NpcDatabase;
-export const DIALOGUE_DATABASE = dialoguesData as DialogueDatabase;
-export const ANIMATION_DATABASE = animationsData as AnimationDatabase;
-export const AUDIO_DATABASE = audioData as AudioDatabase;
+export { ACTIVE_GAME, ACTIVE_GAME_DATA } from "virtual:active-game";
+
+export const ITEM_DATABASE = ACTIVE_GAME_DATA.items as ItemDatabase;
+export const NPC_DATABASE = ACTIVE_GAME_DATA.npcs as NpcDatabase;
+export const DIALOGUE_DATABASE = ACTIVE_GAME_DATA.dialogues as DialogueDatabase;
+export const ANIMATION_DATABASE =
+  ACTIVE_GAME_DATA.animations as AnimationDatabase;
+export const AUDIO_DATABASE = ACTIVE_GAME_DATA.audio as AudioDatabase;
 
 export const ITEMS: readonly ItemDef[] = ITEM_DATABASE.items;
 export const NPCS: readonly NpcDef[] = NPC_DATABASE.npcs;

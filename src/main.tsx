@@ -1,13 +1,29 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import "./index.css";
-import { validateRuntimeRegistriesOnce } from "./validation/runtimeValidation";
+import { ACTIVE_ENTRY_FILE, ENTRY_MAP } from "virtual:active-game";
+import {
+  validateRuntimeMapFile,
+  validateRuntimeRegistriesOnce,
+} from "./validation/runtimeValidation";
 
 validateRuntimeRegistriesOnce();
+validateRuntimeMapFile(ACTIVE_ENTRY_FILE, ENTRY_MAP);
 
 const root = ReactDOM.createRoot(document.getElementById("root")!);
 
-if (import.meta.env.DEV && window.location.pathname.startsWith("/quests")) {
+if (import.meta.env.DEV && window.location.pathname.startsWith("/games")) {
+  import("./games/GameManager").then(({ GameManager }) => {
+    root.render(
+      <React.StrictMode>
+        <GameManager />
+      </React.StrictMode>
+    );
+  });
+} else if (
+  import.meta.env.DEV &&
+  window.location.pathname.startsWith("/quests")
+) {
   import("./quests/QuestStudio").then(({ QuestStudio }) => {
     root.render(
       <React.StrictMode>

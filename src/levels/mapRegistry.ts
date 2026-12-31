@@ -1,24 +1,11 @@
+import { MAP_LOADERS } from "virtual:active-game";
 import type { Map } from "./types";
 import { validateRuntimeMapFile } from "../validation/runtimeValidation";
 
 type MapModule = { map?: Map };
 type MapLoader = () => Promise<MapModule>;
 
-const mapModules = import.meta.glob<MapModule>(
-  [
-    "./**/*.ts",
-    "!./catalog.ts",
-    "!./converter.ts",
-    "!./generatedTilesets.ts",
-    "!./types.ts",
-    "!./mapRegistry.ts",
-    "!./CaveLevel1.ts",
-    "!./OutdoorLevel.ts",
-  ],
-  { eager: false }
-) as Record<string, MapLoader>;
-
-const loaders = Object.entries(mapModules);
+const loaders = Object.entries(MAP_LOADERS) as Array<[string, MapLoader]>;
 const loadedMaps = new Map<string, Map>();
 
 export async function loadMapById(id: string): Promise<Map | undefined> {

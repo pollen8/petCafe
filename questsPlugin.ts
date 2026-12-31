@@ -2,12 +2,15 @@ import fs from "node:fs";
 import path from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin, ViteDevServer } from "vite";
+import { invalidateActiveGameModule } from "./gamesPlugin.ts";
 import {
   formatErrors,
+  getActiveGameId,
+  getGameDir,
+  readGameDataDocuments,
   validateProjectWithOverrides,
 } from "./projectDataLoader.ts";
 
-const QUESTS_FILE = path.resolve(process.cwd(), "src/quests/quests.json");
 const QUESTS_MODULE = path.resolve(process.cwd(), "src/quests/quests.ts");
 const SCHEMA_VERSION = 1;
 
@@ -295,37 +298,29 @@ function normalizeQuests(
   return { quests };
 }
 
-function readDocument(): QuestDocument {
-  if (!fs.existsSync(QUESTS_FILE)) {
-    return { schemaVersion: SCHEMA_VERSION, quests: [] };
-  }
-  try {
-    const parsed: unknown = JSON.parse(
-      fs.readFileSync(QUESTS_FILE, "utf-8")
-    );
-    const rawQuests = Array.isArray(parsed)
-      ? parsed
-      : parsed && typeof parsed === "object"
-        ? (parsed as { quests?: unknown }).quests
-        : undefined;
-    const result = normalizeQuests(rawQuests);
-    return {
-      schemaVersion: SCHEMA_VERSION,
-      quests: "quests" in result ? result.quests : [],
-    };
-  } catch {
-    return { schemaVersion: SCHEMA_VERSION, quests: [] };
-  }
+function questsFilePath(gameId: string): string {
+  return path.join(getGameDir(gameId), "data", "quests.json");
 }
 
-function writeQuests(quests: QuestDef[]) {
-  fs.mkdirSync(path.dirname(QUESTS_FILE), { recursive: true });
+function readDocument(gameId: string): QuestDocument {
+  const parsed = readGameDataDocuments(gameId).quests;
+  const rawQuests = Array.isArray(parsed)
+    ? parsed
+    : parsed && typeof parsed === "object"
+      ? (parsed as { quests?: unknown }).quests
+      : undefined;
+  const result = normalizeQuests(rawQuests);
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    quests: "quests" in result ? result.quests : [],
+  };
+}
+
+function writeQuests(gameId: string, quests: QuestDef[]) {
+  const file = questsFilePath(gameId);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
   const doc: QuestDocument = { schemaVersion: SCHEMA_VERSION, quests };
-  fs.writeFileSync(
-    QUESTS_FILE,
-    JSON.stringify(doc, null, 2) + "\n",
-    "utf-8"
-  );
+  fs.writeFileSync(file, JSON.stringify(doc, null, 2) + "\n", "utf-8");
 }
 
 function invalidateFile(server: ViteDevServer, absPath: string) {
@@ -342,7 +337,12 @@ export function questsPlugin(): Plugin {
     name: "petcafe-quests",
     apply: "serve",
     handleHotUpdate({ file }) {
-      if (file === QUESTS_FILE) return [];
+      if (
+        file.startsWith(path.join(process.cwd(), "games") + path.sep) &&
+        file.endsWith(`${path.sep}data${path.sep}quests.json`)
+      ) {
+        return [];
+      }
     },
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
@@ -350,8 +350,9 @@ export function questsPlugin(): Plugin {
         if (url !== "/api/quests") return next();
 
         try {
+          const gameId = getActiveGameId();
           if (req.method === "GET") {
-            sendJson(res, 200, readDocument());
+            sendJson(res, 200, { ...readDocument(gameId), gameId });
             return;
           }
           if (req.method === "PUT" || req.method === "POST") {
@@ -370,6 +371,7 @@ export function questsPlugin(): Plugin {
               quests: result.quests,
             };
             const validation = await validateProjectWithOverrides({
+              gameId,
               replaceQuests: candidate,
             });
             if (validation.errors.length > 0) {
@@ -381,9 +383,10 @@ export function questsPlugin(): Plugin {
               });
               return;
             }
-            writeQuests(result.quests);
-            invalidateFile(server, QUESTS_FILE);
+            writeQuests(gameId, result.quests);
+            invalidateFile(server, questsFilePath(gameId));
             invalidateFile(server, QUESTS_MODULE);
+            invalidateActiveGameModule(server);
             sendJson(res, 200, {
               ok: true,
               schemaVersion: SCHEMA_VERSION,

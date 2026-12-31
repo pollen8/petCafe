@@ -1,15 +1,14 @@
+import { ENTRY_MAP } from "virtual:active-game";
 import { events } from "../Events";
 import { Level } from "../objects/Level/Level";
 import { OutdoorLevel1 } from "./OutdoorLevel";
-import { map } from "./test/beach";
 
 export class CaveLevel1 extends Level {
   constructor() {
     super({
       id: "level.cave",
-      map: map,
+      map: ENTRY_MAP,
     });
-    console.log("cave level map", map);
 
     // const house = new House(gridCells(0), gridCells(7));
     // this.addChild(house);

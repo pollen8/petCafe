@@ -45,6 +45,12 @@ export type ProjectDataInput = GameDataInput & {
   maps: MapEntry[];
   tilesets?: readonly TilesetDefLike[];
   assets?: AssetInventory;
+  dataFiles?: Partial<
+    Record<
+      "items" | "npcs" | "dialogues" | "animations" | "audio" | "quests",
+      string
+    >
+  >;
 };
 
 type IssueContext = {
@@ -354,9 +360,9 @@ function checkItemDatabase(
   doc: unknown,
   ctx: IssueContext,
   registry: RegistryContext,
-  assets: AssetInventory | undefined
+  assets: AssetInventory | undefined,
+  file: string
 ): void {
-  const file = "src/gameData/items.json";
   const entries = readNamedList(doc, "items", "Item database", file, ctx);
   const seenIds = new Map<string, string>();
   entries.forEach((item, index) => {
@@ -393,9 +399,9 @@ function checkNpcDatabase(
   doc: unknown,
   ctx: IssueContext,
   registry: RegistryContext,
-  assets: AssetInventory | undefined
+  assets: AssetInventory | undefined,
+  file: string
 ): void {
-  const file = "src/gameData/npcs.json";
   const entries = readNamedList(doc, "npcs", "NPC database", file, ctx);
   const seenIds = new Map<string, string>();
   entries.forEach((npc, index) => {
@@ -471,9 +477,9 @@ function checkNpcDatabase(
 function checkDialogueDatabase(
   doc: unknown,
   ctx: IssueContext,
-  registry: RegistryContext
+  registry: RegistryContext,
+  file: string
 ): void {
-  const file = "src/gameData/dialogues.json";
   const entries = readNamedList(doc, "nodes", "Dialogue database", file, ctx);
   const seenIds = new Map<string, string>();
   entries.forEach((node, index) => {
@@ -508,9 +514,9 @@ function checkDialogueDatabase(
 function checkAnimationDatabase(
   doc: unknown,
   ctx: IssueContext,
-  registry: RegistryContext
+  registry: RegistryContext,
+  file: string
 ): void {
-  const file = "src/gameData/animations.json";
   const entries = readNamedList(doc, "animations", "Animation database", file, ctx);
   const seenIds = new Map<string, string>();
   entries.forEach((animation, index) => {
@@ -565,9 +571,9 @@ function checkAudioDatabase(
   doc: unknown,
   ctx: IssueContext,
   registry: RegistryContext,
-  assets: AssetInventory | undefined
+  assets: AssetInventory | undefined,
+  file: string
 ): void {
-  const file = "src/gameData/audio.json";
   const entries = readNamedList(doc, "sounds", "Audio database", file, ctx);
   const seenIds = new Map<string, string>();
   entries.forEach((sound, index) => {
@@ -595,9 +601,9 @@ function checkQuestDatabase(
   doc: unknown,
   ctx: IssueContext,
   registry: RegistryContext,
-  options: { mapsProvided: boolean; mapsById: Map<string, { file: string; map: RecordValue }> }
+  options: { mapsProvided: boolean; mapsById: Map<string, { file: string; map: RecordValue }> },
+  file: string
 ): void {
-  const file = "src/quests/quests.json";
   const entries = readNamedList(doc, "quests", "Quest database", file, ctx);
   const seenIds = new Map<string, string>();
   entries.forEach((quest, index) => {
@@ -1336,7 +1342,8 @@ function checkPortalSpawnTargets(
 function buildRegistry(
   input: GameDataInput,
   ctx: IssueContext,
-  assets: AssetInventory | undefined
+  assets: AssetInventory | undefined,
+  dataFiles: NonNullable<ProjectDataInput["dataFiles"]> = {}
 ): RegistryContext {
   const registry: RegistryContext = {
     items: new Map(),
@@ -1346,8 +1353,19 @@ function buildRegistry(
     audio: new Map(),
     quests: new Map(),
   };
-  checkItemDatabase(input.items, ctx, registry, assets);
-  checkAnimationDatabase(input.animations, ctx, registry);
+  checkItemDatabase(
+    input.items,
+    ctx,
+    registry,
+    assets,
+    dataFiles.items ?? "src/gameData/items.json"
+  );
+  checkAnimationDatabase(
+    input.animations,
+    ctx,
+    registry,
+    dataFiles.animations ?? "src/gameData/animations.json"
+  );
 
   // Pre-seed IDs so cross-references can be checked in a single pass.
   if (isRecord(input.npcs) && Array.isArray(input.npcs.npcs)) {
@@ -1360,9 +1378,26 @@ function buildRegistry(
       if (isRecord(node) && typeof node.id === "string") registry.dialogues.set(node.id, node);
     }
   }
-  checkNpcDatabase(input.npcs, ctx, registry, assets);
-  checkDialogueDatabase(input.dialogues, ctx, registry);
-  checkAudioDatabase(input.audio, ctx, registry, assets);
+  checkNpcDatabase(
+    input.npcs,
+    ctx,
+    registry,
+    assets,
+    dataFiles.npcs ?? "src/gameData/npcs.json"
+  );
+  checkDialogueDatabase(
+    input.dialogues,
+    ctx,
+    registry,
+    dataFiles.dialogues ?? "src/gameData/dialogues.json"
+  );
+  checkAudioDatabase(
+    input.audio,
+    ctx,
+    registry,
+    assets,
+    dataFiles.audio ?? "src/gameData/audio.json"
+  );
   return registry;
 }
 
@@ -1387,7 +1422,7 @@ function validateWithOptions(
   }
 ): void {
   const assets = input.assets;
-  const registry = buildRegistry(input, ctx, assets);
+  const registry = buildRegistry(input, ctx, assets, input.dataFiles);
   precollectQuestIds(input, registry);
   const mapEntries: Array<{ file: string; map: RecordValue }> = [];
   const mapsById = new Map<string, { file: string; map: RecordValue }>();
@@ -1461,12 +1496,18 @@ function validateWithOptions(
     }
   }
 
-  checkQuestDatabase(input.quests, ctx, registry, {
-    mapsProvided:
-      Boolean(options.checkQuestGiverPlacement) ||
-      (options.mapsProvided && !options.runtimeMap),
-    mapsById,
-  });
+  checkQuestDatabase(
+    input.quests,
+    ctx,
+    registry,
+    {
+      mapsProvided:
+        Boolean(options.checkQuestGiverPlacement) ||
+        (options.mapsProvided && !options.runtimeMap),
+      mapsById,
+    },
+    input.dataFiles?.quests ?? "src/quests/quests.json"
+  );
 }
 
 /** Full project validation used by build/lint and dev-server writes. */

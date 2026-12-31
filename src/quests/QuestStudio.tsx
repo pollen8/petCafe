@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  ACTIVE_GAME,
   ANIMATION_DATABASE,
   AUDIO_DATABASE,
   DIALOGUE_DATABASE,
@@ -538,7 +539,7 @@ export function QuestStudio() {
   return (
     <div className="quests-root">
       <header className="quests-topbar">
-        <AppBrand current="quests" dirty={dirty} />
+        <AppBrand current="quests" dirty={dirty} gameName={ACTIVE_GAME.name} />
         <span className="quests-topbar-title">Quest Manager</span>
         <span className="quests-sep" />
         <button onClick={handleNewQuest} disabled={loading || saving}>

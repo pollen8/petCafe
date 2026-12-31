@@ -1,5 +1,5 @@
 import { GENERATED_TILESETS } from "./generatedTilesets.ts";
-import { getItemDef, getNpcDef, itemImagePath } from "../gameData/index.ts";
+import { RESOURCE_PATHS } from "../gameData/resourcePaths.ts";
 
 export { GENERATED_TILESETS };
 
@@ -473,6 +473,80 @@ export function makeArtPlaceable(args: {
   return def;
 }
 
+export function makeItemPlaceable(item: {
+  id: string;
+  name: string;
+  resourceKey?: string;
+  art?: string;
+}): PlaceableDef {
+  const width = 32;
+  const height = 32;
+  const image = item.art
+    ? `/art/${encodeURIComponent(item.art)}.png`
+    : item.resourceKey
+      ? RESOURCE_PATHS[item.resourceKey] ?? ""
+      : "";
+  return {
+    key: `Pickup:${item.id}`,
+    type: "Pickup",
+    itemId: item.id,
+    ...(item.resourceKey && !item.art ? { resource: item.resourceKey } : {}),
+    ...(item.art ? { art: item.art } : {}),
+    name: item.name,
+    label: `Pickup: ${item.name}`,
+    image,
+    frameX: 0,
+    frameY: 0,
+    frameW: width,
+    frameH: height,
+    displayWidth: width,
+    displayHeight: height,
+    offsetX: -8,
+    offsetY: -8,
+    width,
+    height,
+  };
+}
+
+export function makeNpcPlaceable(npc: {
+  id: string;
+  name: string;
+  variant?: string;
+  resourceKey?: string;
+  art?: string;
+  width?: number;
+  height?: number;
+}): PlaceableDef {
+  const width = Math.max(1, Math.round(npc.width ?? 32));
+  const height = Math.max(1, Math.round(npc.height ?? 32));
+  const image = npc.art
+    ? `/art/${encodeURIComponent(npc.art)}.png`
+    : npc.resourceKey
+      ? RESOURCE_PATHS[npc.resourceKey] ?? ""
+      : "";
+  return {
+    key: `NPC:${npc.id}`,
+    type: "NPC",
+    npcId: npc.id,
+    ...(npc.variant ? { variant: npc.variant } : {}),
+    ...(npc.resourceKey && !npc.art ? { resource: npc.resourceKey } : {}),
+    ...(npc.art ? { art: npc.art } : {}),
+    name: npc.name,
+    label: `NPC: ${npc.name}`,
+    image,
+    frameX: 0,
+    frameY: 0,
+    frameW: width,
+    frameH: height,
+    displayWidth: width,
+    displayHeight: height,
+    offsetX: -Math.floor((width - 16) / 2),
+    offsetY: -Math.floor((height - 16) / 2),
+    width,
+    height,
+  };
+}
+
 /** Match a map object back to its placeable definition for drawing/hit-testing */
 export const findPlaceableForObject = (obj: {
   type: string;
@@ -488,22 +562,6 @@ export const findPlaceableForObject = (obj: {
   if (obj.itemId) {
     const byItem = PLACEABLES.find((p) => p.itemId === obj.itemId);
     if (byItem) return byItem;
-    const item = getItemDef(obj.itemId);
-    if (item) {
-      if (item.art) {
-        return makeArtPlaceable({
-          art: item.art,
-          name: item.name,
-          width: obj.width ?? 32,
-          height: obj.height ?? 32,
-          type: "Pickup",
-          itemId: item.id,
-        });
-      }
-      const image = itemImagePath(item);
-      const fallback = PLACEABLES.find((p) => p.type === "Pickup");
-      if (fallback) return { ...fallback, image };
-    }
     if (obj.itemId.startsWith("item.custom.") && obj.art) {
       return makeArtPlaceable({
         art: obj.art,
@@ -513,21 +571,16 @@ export const findPlaceableForObject = (obj: {
         type: "Pickup",
       });
     }
+    return makeItemPlaceable({
+      id: obj.itemId,
+      name: obj.name ?? obj.itemId,
+      art: obj.art,
+      resourceKey: obj.resource,
+    });
   }
   if (obj.npcId) {
     const byNpc = PLACEABLES.find((p) => p.npcId === obj.npcId);
     if (byNpc) return byNpc;
-    const npc = getNpcDef(obj.npcId);
-    if (npc?.art) {
-      return makeArtPlaceable({
-        art: npc.art,
-        name: npc.name,
-        width: npc.width,
-        height: npc.height,
-        type: "NPC",
-        npcId: npc.id,
-      });
-    }
     if (obj.npcId.startsWith("npc.custom.") && obj.art) {
       return makeArtPlaceable({
         art: obj.art,
@@ -537,6 +590,15 @@ export const findPlaceableForObject = (obj: {
         type: "NPC",
       });
     }
+    return makeNpcPlaceable({
+      id: obj.npcId,
+      name: obj.name ?? obj.npcId,
+      art: obj.art,
+      resourceKey: obj.resource,
+      variant: obj.variant,
+      width: obj.width,
+      height: obj.height,
+    });
   }
   if (obj.art) {
     return makeArtPlaceable({

@@ -1,21 +1,45 @@
 import {
   formatErrors,
-  validateProjectWithOverrides,
+  validateAllProjects,
 } from "../projectDataLoader.ts";
 
-const { issues, errors, warnings } = await validateProjectWithOverrides();
+const { games, library } = await validateAllProjects();
+let totalErrors = 0;
+let totalWarnings = 0;
 
-if (issues.length > 0) {
-  console.log(formatErrors(issues));
+for (const game of games) {
+  if (game.issues.length > 0) {
+    console.log(`\n[game ${game.gameId}]`);
+    console.log(formatErrors(game.issues));
+  }
+  totalErrors += game.errors.length;
+  totalWarnings += game.warnings.length;
+  if (game.errors.length === 0) {
+    console.log(
+      `Game "${game.gameId}" passed with 0 errors and ${game.warnings.length} warning(s).`
+    );
+  }
 }
 
-if (errors.length > 0) {
+if (library.issues.length > 0) {
+  console.log("\n[common library]");
+  console.log(formatErrors(library.issues));
+}
+totalErrors += library.errors.length;
+totalWarnings += library.warnings.length;
+if (library.errors.length === 0) {
+  console.log(
+    `Common library passed with 0 errors and ${library.warnings.length} warning(s).`
+  );
+}
+
+if (totalErrors > 0) {
   console.error(
-    `\nProject validation failed with ${errors.length} error(s) and ${warnings.length} warning(s).`
+    `\nProject validation failed with ${totalErrors} error(s) and ${totalWarnings} warning(s).`
   );
   process.exit(1);
 }
 
 console.log(
-  `Project validation passed with no errors and ${warnings.length} warning(s).`
+  `\nProject validation passed with no errors and ${totalWarnings} warning(s).`
 );

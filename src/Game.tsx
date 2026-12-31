@@ -12,6 +12,7 @@ import {
 } from "./save/saveStorage";
 import type { GameSnapshot } from "./save/types";
 import type { EventName } from "./Events";
+import { ACTIVE_GAME } from "./gameData";
 
 const baseWidth = 300;
 const baseHeight = 180;
@@ -106,7 +107,7 @@ const Game = () => {
     const pendingTimeouts = new Set<number>();
 
     const restoreAutosave = async () => {
-      const autosave = loadAutosave();
+      const autosave = loadAutosave(ACTIVE_GAME.id);
       if (!autosave) {
         readyForAutosave = true;
         return;
@@ -124,7 +125,7 @@ const Game = () => {
     const autosaveNow = () => {
       if (cancelled || !readyForAutosave) return;
       const snapshot = mainScene.captureGameState();
-      if (snapshot) saveAutosave(snapshot);
+      if (snapshot) saveAutosave(snapshot, ACTIVE_GAME.id);
     };
 
     const scheduleAutosave = () => {
@@ -165,13 +166,13 @@ const Game = () => {
 
   const handleLoadSnapshot = async (snapshot: GameSnapshot) => {
     await mainScene.loadGameState(snapshot);
-    saveAutosave(snapshot);
+    saveAutosave(snapshot, ACTIVE_GAME.id);
   };
 
   const handleNewGame = async () => {
     mainScene.startNewGame();
     const snapshot = mainScene.captureGameState();
-    if (snapshot) saveAutosave(snapshot);
+    if (snapshot) saveAutosave(snapshot, ACTIVE_GAME.id);
   };
 
   return (
@@ -197,6 +198,7 @@ const Game = () => {
         }}
       />
       <GameMenu
+        gameId={ACTIVE_GAME.id}
         isOpen={menuOpen}
         onOpenChange={setMenuOpen}
         captureSnapshot={() => mainScene.captureGameState()}

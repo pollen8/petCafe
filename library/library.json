@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 1,
+  "id": "common",
+  "name": "Common Library",
+  "description": "Shared items, NPCs, dialogue nodes, animations and audio available to import into any game."
+}

@@ -3,20 +3,18 @@ import path from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin, ViteDevServer } from "vite";
 import type { Map } from "./src/levels/types";
+import { serializeMap } from "./mapSerializer.ts";
+import { invalidateActiveGameModule } from "./gamesPlugin.ts";
 import {
   formatErrors,
+  getActiveGameId,
+  getGameDir,
+  loadGameMapsForApi,
   validateProjectWithOverrides,
 } from "./projectDataLoader.ts";
-
-const LEVELS_DIR = path.resolve(process.cwd(), "src/levels");
-const SKIP_FILES = new Set(["types.ts", "catalog.ts", "converter.ts"]);
 const GENERATED_TILESETS_FILE = path.resolve(
   process.cwd(),
   "src/levels/generatedTilesets.ts"
-);
-const MAP_REGISTRY_FILE = path.resolve(
-  process.cwd(),
-  "src/levels/mapRegistry.ts"
 );
 const GENERATED_TILES_DIR = path.resolve(
   process.cwd(),
@@ -49,92 +47,6 @@ type MapFileEntry = {
   map: Map;
 };
 
-function listMapFiles(dir: string, base = ""): string[] {
-  const out: string[] = [];
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const rel = base ? `${base}/${entry.name}` : entry.name;
-    if (entry.isDirectory()) {
-      out.push(...listMapFiles(path.join(dir, entry.name), rel));
-      continue;
-    }
-    if (!entry.name.endsWith(".ts") || entry.name.endsWith(".d.ts")) continue;
-    if (base === "" && SKIP_FILES.has(entry.name)) continue;
-    const content = fs.readFileSync(path.join(dir, entry.name), "utf-8");
-    if (/export\s+const\s+map\s*[:=]/.test(content)) {
-      out.push(rel);
-    }
-  }
-  return out;
-}
-
-function indent(text: string, spaces: number): string {
-  const pad = " ".repeat(spaces);
-  return text
-    .split("\n")
-    .map((line) => (line.length ? pad + line : line))
-    .join("\n");
-}
-
-function formatNumberArray(arr: number[], perLine = 25): string {
-  if (arr.length === 0) return "[]";
-  const lines: string[] = [];
-  for (let i = 0; i < arr.length; i += perLine) {
-    lines.push("      " + arr.slice(i, i + perLine).join(", ") + ",");
-  }
-  return "[\n" + lines.join("\n") + "\n    ]";
-}
-
-export function serializeMap(map: Map, file: string): string {
-  const depth = file.split("/").length - 1;
-  const typesImport = depth === 0 ? "./types" : "../".repeat(depth) + "types";
-
-  const collision =
-    map.collision.length === 0
-      ? "[]"
-      : "[\n" +
-        map.collision.map(([x, y]) => `    [${x}, ${y}],`).join("\n") +
-        "\n  ]";
-
-  const hasTerrain =
-    map.terrain !== undefined &&
-    Object.values(map.terrain).some(
-      (record) => record && Object.keys(record).length > 0
-    );
-  const terrain = hasTerrain
-    ? `\n  terrain: ${indent(
-        JSON.stringify(map.terrain, null, 2),
-        2
-      ).trimStart()},`
-    : "";
-
-  const layers = map.layers;
-  const spawns =
-    map.spawns && map.spawns.length > 0
-      ? indent(JSON.stringify(map.spawns, null, 2), 2).trimStart()
-      : "[]";
-  return `// Edited with the in-app map editor
-import type { Map } from "${typesImport}";
-
-export const map: Map = {
-  schemaVersion: ${map.schemaVersion},
-  id: ${JSON.stringify(map.id)},
-  width: ${map.width},
-  height: ${map.height},
-  layers: {
-    background: ${formatNumberArray(layers.background)},
-    backgroundDecoration: ${formatNumberArray(
-      layers.backgroundDecoration
-    )},
-    foreground: ${formatNumberArray(layers.foreground)},
-    objects: ${indent(JSON.stringify(layers.objects, null, 2), 4).trimStart()},
-  },
-  spawns: ${spawns},
-  collision: ${collision},${terrain}
-  tilesets: ${indent(JSON.stringify(map.tilesets, null, 2), 2).trimStart()},
-};
-`;
-}
-
 function sendJson(res: ServerResponse, status: number, data: unknown) {
   res.statusCode = status;
   res.setHeader("Content-Type", "application/json");
@@ -148,22 +60,6 @@ async function readJsonBody(req: IncomingMessage): Promise<unknown> {
   }
   const raw = Buffer.concat(chunks).toString("utf-8");
   return raw ? JSON.parse(raw) : {};
-}
-
-async function loadMapEntry(
-  server: ViteDevServer,
-  file: string
-): Promise<MapFileEntry> {
-  const url = "/src/levels/" + file;
-  const mod = (await server.ssrLoadModule(url)) as { map: Map };
-  const map = mod.map;
-  return {
-    file,
-    id: map.id,
-    width: map.width,
-    height: map.height,
-    map,
-  };
 }
 
 function invalidateMap(server: ViteDevServer, absPath: string) {
@@ -377,16 +273,27 @@ export function mapEditorPlugin(): Plugin {
           }
 
           if (req.method === "GET" && url === "/api/maps") {
-            const files = listMapFiles(LEVELS_DIR);
+            const gameId = getActiveGameId();
             const entries: MapFileEntry[] = [];
-            for (const file of files) {
-              try {
-                entries.push(await loadMapEntry(server, file));
-              } catch (err) {
-                console.error(`[map-editor] failed to load ${file}`, err);
+            try {
+              const maps = await loadGameMapsForApi(gameId);
+              for (const { file, map } of maps) {
+                entries.push({
+                  file,
+                  id: map.id,
+                  width: map.width,
+                  height: map.height,
+                  map,
+                });
               }
+            } catch (err) {
+              console.error(`[map-editor] failed to load maps for ${gameId}`, err);
+              sendJson(res, 500, {
+                error: err instanceof Error ? err.message : "Failed to load maps",
+              });
+              return;
             }
-            sendJson(res, 200, { maps: entries });
+            sendJson(res, 200, { gameId, maps: entries });
             return;
           }
 
@@ -407,14 +314,17 @@ export function mapEditorPlugin(): Plugin {
               });
               return;
             }
-            const absPath = path.resolve(LEVELS_DIR, file);
-            if (!absPath.startsWith(LEVELS_DIR + path.sep)) {
+            const gameId = getActiveGameId();
+            const levelsDir = path.join(getGameDir(gameId), "levels");
+            const absPath = path.resolve(levelsDir, file);
+            if (!absPath.startsWith(levelsDir + path.sep)) {
               sendJson(res, 400, { error: "Invalid map file path" });
               return;
             }
             const mapValidation = await validateProjectWithOverrides({
+              gameId,
               replaceMap: {
-                file: `src/levels/${file}`,
+                file,
                 map: body.map,
               },
             });
@@ -430,9 +340,8 @@ export function mapEditorPlugin(): Plugin {
             fs.mkdirSync(path.dirname(absPath), { recursive: true });
             fs.writeFileSync(absPath, serializeMap(body.map, file), "utf-8");
             invalidateMap(server, absPath);
-            // New map files must be picked up by the runtime's lazy glob.
-            invalidateMap(server, MAP_REGISTRY_FILE);
-            sendJson(res, 200, { ok: true, file });
+            invalidateActiveGameModule(server);
+            sendJson(res, 200, { ok: true, file, gameId });
             return;
           }
 

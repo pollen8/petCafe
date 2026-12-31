@@ -1,5 +1,5 @@
 // Edited with the in-app map editor
-import type { Map } from "../types";
+import type { Map } from "../../../src/levels/types";
 
 export const map: Map = {
   schemaVersion: 1,

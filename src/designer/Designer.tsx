@@ -18,6 +18,7 @@ import { TopRightLogo } from "../ui/TopRightLogo";
 import { FileMenu } from "../ui/FileMenu";
 import { Modal } from "../ui/Modal";
 import { TILESETS, type TilesetDef } from "../levels/catalog";
+import { ACTIVE_GAME } from "../gameData";
 
 type Tool =
   | "brush"
@@ -1601,7 +1602,7 @@ export function Designer() {
   return (
     <div className="designer-root">
       <header className="designer-topbar">
-        <AppBrand current="designer" dirty={dirty} />
+        <AppBrand current="designer" dirty={dirty} gameName={ACTIVE_GAME.name} />
         <FileMenu
           items={[
             { label: "New…", onSelect: () => setDialog({ kind: "new" }) },

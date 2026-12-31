@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "id": "pet-cafe",
+  "name": "Pet Cafe",
+  "description": "The original Pet Cafe adventure: beach, Eledoar, forest and quests.",
+  "entryMapId": "beach"
+}

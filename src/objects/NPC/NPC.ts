@@ -131,7 +131,7 @@ export class NPC extends GameObject {
       this.art = customArt;
       this.customName = npcDef?.name ?? custom?.name?.trim() ?? customArt;
       this.config = {
-        resource: npcDef?.resourceKey ?? "custom",
+        resource: "custom",
         frameSize: new Vector2(width, height),
         hFrames: 1,
         offset: new Vector2(
@@ -158,10 +158,9 @@ export class NPC extends GameObject {
       position: config.shadowOffset.duplicate(),
     });
 
-    const resource =
-      this.art && config.resource === "custom"
-        ? customArtResource(this.art)
-        : resoures.images[config.resource];
+    const resource = this.art
+      ? customArtResource(this.art)
+      : resoures.images[config.resource];
     const body = new Sprite({
       frameSize: config.frameSize,
       hFrames: config.hFrames,

@@ -1,16 +1,16 @@
-import questData from "./quests.json";
+import { ACTIVE_GAME_DATA } from "virtual:active-game";
 import type { SchemaVersioned } from "../gameData/types";
 
 export type QuestObjectiveDef = {
   id: string;
   label: string;
-  /** Stable item IDs from src/gameData/items.json. */
+  /** Stable item IDs from the active game item registry. */
   itemIds: string[];
   required: number;
 };
 
 export type QuestRewardDef = {
-  /** Stable item ID from src/gameData/items.json. */
+  /** Stable item ID from the active game item registry. */
   itemId: string;
 };
 
@@ -18,7 +18,7 @@ export type QuestDef = {
   id: string;
   title: string;
   description: string;
-  /** Stable NPC ID from src/gameData/npcs.json. */
+  /** Stable NPC ID from the active game NPC registry. */
   giverNpcId: string;
   /** Stable map ID where the giver NPC lives. */
   giverMap?: string;
@@ -55,5 +55,5 @@ export type QuestProgress = {
   readyToTurnIn: boolean;
 };
 
-export const QUEST_DOCUMENT = questData as QuestDocument;
+export const QUEST_DOCUMENT = ACTIVE_GAME_DATA.quests as QuestDocument;
 export const QUESTS: QuestDef[] = QUEST_DOCUMENT.quests;
