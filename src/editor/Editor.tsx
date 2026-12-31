@@ -76,6 +76,9 @@ type EditorDialog =
   | { kind: "new" }
   | { kind: "open"; file: string }
   | { kind: "saveAs"; file: string }
+  | { kind: "themeNew"; name: string }
+  | { kind: "themeRename"; themeId: string; name: string }
+  | { kind: "themeDelete"; themeId: string; name: string }
   | {
       kind: "object";
       art: string;
@@ -628,8 +631,30 @@ export function Editor() {
     persistObjectThemes(next);
   }
 
-  function createObjectTheme() {
-    const name = window.prompt("New object theme name", "New theme")?.trim();
+  function openCreateObjectThemeDialog() {
+    setDialog({ kind: "themeNew", name: "New theme" });
+  }
+
+  function openRenameObjectThemeDialog() {
+    if (!activeTheme) return;
+    setDialog({
+      kind: "themeRename",
+      themeId: activeTheme.id,
+      name: activeTheme.name,
+    });
+  }
+
+  function openDeleteObjectThemeDialog() {
+    if (!activeTheme) return;
+    setDialog({
+      kind: "themeDelete",
+      themeId: activeTheme.id,
+      name: activeTheme.name,
+    });
+  }
+
+  function handleCreateObjectTheme(nameInput: string) {
+    const name = nameInput.trim();
     if (!name) return;
     const id = `theme-${Date.now().toString(36)}-${Math.random()
       .toString(36)
@@ -646,6 +671,7 @@ export function Editor() {
     };
     saveObjectThemes([...objectThemes, theme]);
     setActiveThemeId(id);
+    setDialog(null);
     setStatus(
       selectedKey
         ? `Created theme "${name}" with the selected object`
@@ -653,28 +679,34 @@ export function Editor() {
     );
   }
 
-  function renameObjectTheme() {
-    if (!activeTheme) return;
-    const name = window
-      .prompt("Rename object theme", activeTheme.name)
-      ?.trim();
-    if (!name) return;
+  function handleRenameObjectTheme(themeId: string, nameInput: string) {
+    const name = nameInput.trim();
+    const target = objectThemes.find((theme) => theme.id === themeId);
+    if (!name || !target) {
+      setDialog(null);
+      return;
+    }
     saveObjectThemes(
       objectThemes.map((theme) =>
-        theme.id === activeTheme.id ? { ...theme, name } : theme
+        theme.id === themeId ? { ...theme, name } : theme
       )
     );
+    setDialog(null);
     setStatus(`Renamed theme to "${name}"`);
   }
 
-  function deleteObjectTheme() {
-    if (!activeTheme) return;
-    if (!window.confirm(`Delete object theme "${activeTheme.name}"?`)) return;
+  function handleDeleteObjectTheme(themeId: string) {
+    const target = objectThemes.find((theme) => theme.id === themeId);
+    if (!target) {
+      setDialog(null);
+      return;
+    }
     saveObjectThemes(
-      objectThemes.filter((theme) => theme.id !== activeTheme.id)
+      objectThemes.filter((theme) => theme.id !== themeId)
     );
-    setActiveThemeId("all");
-    setStatus(`Deleted theme "${activeTheme.name}"`);
+    if (activeThemeId === themeId) setActiveThemeId("all");
+    setDialog(null);
+    setStatus(`Deleted theme "${target.name}"`);
   }
 
   function addObjectToTheme(key: string) {
@@ -2058,6 +2090,129 @@ export function Editor() {
         </Modal>
       )}
 
+      {dialog?.kind === "themeNew" && (
+        <Modal
+          title="New object theme"
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <button
+                className="ui-modal-btn"
+                onClick={() => setDialog(null)}
+              >
+                Cancel
+              </button>
+              <button
+                className="ui-modal-btn ui-modal-primary"
+                disabled={!dialog.name.trim()}
+                onClick={() => handleCreateObjectTheme(dialog.name)}
+              >
+                Create theme
+              </button>
+            </>
+          }
+        >
+          <label className="ui-form-field">
+            Theme name
+            <input
+              autoFocus
+              value={dialog.name}
+              placeholder="e.g. Dungeon"
+              onFocus={(e) => e.currentTarget.select()}
+              onChange={(e) =>
+                setDialog({ kind: "themeNew", name: e.target.value })
+              }
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  handleCreateObjectTheme(dialog.name);
+                }
+              }}
+            />
+          </label>
+          <p className="ui-modal-note">
+            The new theme starts with the currently selected object. Objects
+            can be added or removed afterward.
+          </p>
+        </Modal>
+      )}
+
+      {dialog?.kind === "themeRename" && (
+        <Modal
+          title="Rename object theme"
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <button
+                className="ui-modal-btn"
+                onClick={() => setDialog(null)}
+              >
+                Cancel
+              </button>
+              <button
+                className="ui-modal-btn ui-modal-primary"
+                disabled={!dialog.name.trim()}
+                onClick={() =>
+                  handleRenameObjectTheme(dialog.themeId, dialog.name)
+                }
+              >
+                Rename
+              </button>
+            </>
+          }
+        >
+          <label className="ui-form-field">
+            Theme name
+            <input
+              autoFocus
+              value={dialog.name}
+              onFocus={(e) => e.currentTarget.select()}
+              onChange={(e) =>
+                setDialog({
+                  kind: "themeRename",
+                  themeId: dialog.themeId,
+                  name: e.target.value,
+                })
+              }
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  handleRenameObjectTheme(dialog.themeId, dialog.name);
+                }
+              }}
+            />
+          </label>
+        </Modal>
+      )}
+
+      {dialog?.kind === "themeDelete" && (
+        <Modal
+          title="Delete object theme"
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <button
+                className="ui-modal-btn"
+                onClick={() => setDialog(null)}
+              >
+                Cancel
+              </button>
+              <button
+                className="ui-modal-btn ui-modal-danger"
+                onClick={() => handleDeleteObjectTheme(dialog.themeId)}
+              >
+                Delete theme
+              </button>
+            </>
+          }
+        >
+          <p className="ui-modal-note">
+            Delete theme "{dialog.name}"? Its objects will not be removed from
+            the editor or from other themes.
+          </p>
+        </Modal>
+      )}
+
       {dialog?.kind === "object" && (
         <Modal
           title="New object"
@@ -2819,17 +2974,23 @@ export function Editor() {
                       className="editor-theme-inline-btn"
                       title="Add new theme"
                       aria-label="Add new theme"
-                      onClick={createObjectTheme}
+                      onClick={openCreateObjectThemeDialog}
                     >
                       + Add
                     </button>
                   </div>
                 </label>
                 <div className="editor-coord-row">
-                  <button onClick={renameObjectTheme} disabled={!activeTheme}>
+                  <button
+                    onClick={openRenameObjectThemeDialog}
+                    disabled={!activeTheme}
+                  >
                     Rename
                   </button>
-                  <button onClick={deleteObjectTheme} disabled={!activeTheme}>
+                  <button
+                    onClick={openDeleteObjectThemeDialog}
+                    disabled={!activeTheme}
+                  >
                     Delete
                   </button>
                 </div>

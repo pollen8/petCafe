@@ -732,3 +732,14 @@
     repeating-conic-gradient(#242933 0 25%, #1b1f27 0 50%) 0 0 / 12px 12px;
   flex-shrink: 0;
 }
+
+.ui-modal-footer button.ui-modal-btn.ui-modal-danger {
+  background: #4a2327;
+  border-color: #b85c64;
+  color: #ffd7da;
+}
+
+.ui-modal-footer button.ui-modal-btn.ui-modal-danger:hover:not(:disabled) {
+  background: #5d2a30;
+  border-color: #d47a82;
+}
