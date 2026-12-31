@@ -21,7 +21,7 @@ type Tool =
   | "brush"
   | "eraser"
   | "fill"
-  | "pick"
+  | "dropper"
   | "line"
   | "rect"
   | "marquee";
@@ -87,7 +87,7 @@ const TOOL_DEFS: { id: Tool; label: string; shortcut: string; glyph: string }[] 
     { id: "brush", label: "Brush", shortcut: "B", glyph: "✎" },
     { id: "eraser", label: "Erase", shortcut: "E", glyph: "⌫" },
     { id: "fill", label: "Fill", shortcut: "G", glyph: "▣" },
-    { id: "pick", label: "Pick", shortcut: "I", glyph: "◉" },
+    { id: "dropper", label: "Dropper", shortcut: "I", glyph: "◉" },
     { id: "line", label: "Line", shortcut: "L", glyph: "╱" },
     { id: "rect", label: "Rect", shortcut: "R", glyph: "▭" },
     { id: "marquee", label: "Marquee", shortcut: "M", glyph: "⬚" },
@@ -474,6 +474,7 @@ export function Designer() {
   const undoStackRef = useRef<Pixels[]>([]);
   const redoStackRef = useRef<Pixels[]>([]);
   const strokeRef = useRef<StrokeState | null>(null);
+  const dropperPickingRef = useRef(false);
   const selectionRef = useRef<FloatingSelection | null>(null);
   const previewSelectionRef = useRef<MarqueeMask | null>(null);
   const marqueeDragRef = useRef<MarqueeDrag | null>(null);
@@ -616,7 +617,7 @@ export function Designer() {
         KeyB: "brush",
         KeyE: "eraser",
         KeyG: "fill",
-        KeyI: "pick",
+        KeyI: "dropper",
         KeyL: "line",
         KeyR: "rect",
         KeyM: "marquee",
@@ -629,6 +630,8 @@ export function Designer() {
           setStatus(
             "Marquee: drag to select, then drag inside the selection to move"
           );
+        } else if (shortcutTool === "dropper") {
+          setStatus("Dropper: click a pixel to pick its color");
         }
         return;
       }
@@ -733,6 +736,16 @@ export function Designer() {
     );
   }
 
+  function pickColorAt(cell: { x: number; y: number }) {
+    const picked = pixelsRef.current[cell.y * width + cell.x];
+    if (picked) {
+      setActiveColor(picked);
+      setStatus(`Picked ${picked.toUpperCase()}`);
+    } else {
+      setStatus("Pixel is transparent — no color to pick");
+    }
+  }
+
   function handlePointerDown(e: ReactPointerEvent<HTMLCanvasElement>) {
     if (e.button !== 0 && e.button !== 2) return;
     if (tool === "marquee") {
@@ -787,12 +800,14 @@ export function Designer() {
     e.preventDefault();
     const erase = tool === "eraser" || e.button === 2;
 
-    if (tool === "pick") {
+    if (tool === "dropper") {
       if (e.button === 2) return;
-      const picked = pixelsRef.current[cell.y * width + cell.x];
-      if (picked) {
-        setActiveColor(picked);
-        setStatus(`Picked ${picked}`);
+      pickColorAt(cell);
+      dropperPickingRef.current = true;
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Pointer capture isn't critical for sampling to work.
       }
       return;
     }
@@ -882,6 +897,10 @@ export function Designer() {
       commitPixels(compositeMarqueeSelection(movedSelection, width, height));
       return;
     }
+    if (dropperPickingRef.current) {
+      if (cell) pickColorAt(cell);
+      return;
+    }
     const stroke = strokeRef.current;
     if (!stroke || !cell) return;
     if (cell.x === stroke.lastX && cell.y === stroke.lastY) return;
@@ -930,6 +949,7 @@ export function Designer() {
   }
 
   function handlePointerUp(e: ReactPointerEvent<HTMLCanvasElement>) {
+    dropperPickingRef.current = false;
     const marqueeDrag = marqueeDragRef.current;
     if (marqueeDrag) {
       marqueeDragRef.current = null;
@@ -1485,6 +1505,8 @@ export function Designer() {
                   setStatus(
                     "Marquee: drag to select, then drag inside the selection to move"
                   );
+                } else if (item.id === "dropper") {
+                  setStatus("Dropper: click a pixel to pick its color");
                 }
               }}
               title={`${item.label} (${item.shortcut})`}
