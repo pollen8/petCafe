@@ -80,8 +80,11 @@ export class Main extends GameObject {
     if (!hero) return;
     const npc = this.findAdjacentNpc(hero);
     if (npc) {
+      const questSpeaker = npc.questId
+        ? this.questManager.getGiverName(npc.questId)
+        : null;
       this.dialogue = {
-        speaker: npc.displayName,
+        speaker: questSpeaker ?? npc.displayName,
         text: npc.questId
           ? this.questManager.interact(npc.questId, npc.customDialogue)
           : npc.randomPhrase(),

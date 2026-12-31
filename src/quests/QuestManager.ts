@@ -94,6 +94,10 @@ export class QuestManager extends GameObject {
     return def ? this.buildProgress(def) : null;
   }
 
+  getGiverName(id: string): string | null {
+    return this.defs.get(id)?.giver ?? null;
+  }
+
   getAllQuests(): QuestProgress[] {
     return QUESTS.map((quest) => this.buildProgress(quest));
   }

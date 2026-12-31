@@ -1,9 +1,10 @@
 [
   {
     "id": "bobin-portals",
-    "title": "Bobin's Shiny Request",
-    "description": "Travel through the exits on the beach and bring Bobin 2 crystals and 2 octopus.",
-    "giver": "Bobin",
+    "title": "Tiffany's shiny Request",
+    "description": "Travel through the exits on the beach and bring Tiffany 2 crystals and 2 octopus.",
+    "giver": "Tiffany",
+    "giverMap": "beach",
     "objectives": [
       {
         "id": "crystals",
@@ -28,11 +29,10 @@
     ],
     "offerText": "These exits you see to the sides are portals to other worlds, bring me 2 crystals from one of them and two octopus from the other.",
     "turnInText": "thanks for the trouble, we're having sushi tonight, as thanks have this cooking pot.",
-    "completedText": "Bobin is still admiring the shiny crystals. Thank you, two-legs!",
+    "completedText": "Tiffany is still admiring the shiny crystals. Thank you, two-legs!",
     "reward": {
       "name": "Cooking Pot",
       "resource": "cookingPot"
-    },
-    "giverMap": "beach"
+    }
   }
 ]
