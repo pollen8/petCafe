@@ -2044,6 +2044,23 @@ export function Designer() {
             </div>
 
             <div className="designer-swatches">
+              <button
+                type="button"
+                className="designer-swatch designer-swatch-add"
+                onClick={() => void handleAddColor()}
+                disabled={
+                  !activePalette ||
+                  activePalette.colors.includes(activeColor)
+                }
+                aria-label={`Add ${activeColor.toUpperCase()} to palette`}
+                title={
+                  activePalette?.colors.includes(activeColor)
+                    ? `${activeColor.toUpperCase()} is already in palette`
+                    : `Add ${activeColor.toUpperCase()} to palette`
+                }
+              >
+                +
+              </button>
               {activePalette?.colors.map((color, index) => (
                 <button
                   key={`${color}-${index}`}
@@ -2058,19 +2075,6 @@ export function Designer() {
                   }}
                 />
               ))}
-            </div>
-
-            <div className="designer-row">
-              <button
-                className="designer-wide"
-                onClick={() => void handleAddColor()}
-                disabled={
-                  !activePalette ||
-                  activePalette.colors.includes(activeColor)
-                }
-              >
-                + Add {activeColor.toUpperCase()} to palette
-              </button>
             </div>
             <div className="designer-row">
               <button
