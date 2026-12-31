@@ -354,6 +354,24 @@ export const PRESET_BRUSHES: BrushDef[] = [
 ];
 
 const STORAGE_KEY = "petcafe.editor.brushGrids.v1";
+const DELETED_STORAGE_KEY = "petcafe.editor.deletedBrushes.v1";
+
+function loadDeletedBrushIds(): Set<string> {
+  const deleted = new Set<string>();
+  try {
+    const raw = window.localStorage.getItem(DELETED_STORAGE_KEY);
+    if (!raw) return deleted;
+    const parsed: unknown = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      for (const value of parsed) {
+        if (typeof value === "string") deleted.add(value);
+      }
+    }
+  } catch {
+    // localStorage unavailable or malformed; treat nothing as deleted
+  }
+  return deleted;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -397,6 +415,7 @@ function isGridBrushShape(value: unknown): value is GridBrush {
 }
 
 export function loadBrushDefs(): BrushDef[] {
+  const deletedIds = loadDeletedBrushIds();
   let saved: GridBrush[] = [];
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -418,7 +437,9 @@ export function loadBrushDefs(): BrushDef[] {
     saved = [];
   }
   const savedById = new Map(saved.map((b) => [b.id, b]));
-  const merged = PRESET_BRUSHES.map((preset) => {
+  const merged = PRESET_BRUSHES.filter(
+    (preset) => !deletedIds.has(preset.id)
+  ).map((preset) => {
     if (preset.kind === "wang") return preset;
     const override = savedById.get(preset.id);
     if (!override) return preset;
@@ -442,10 +463,14 @@ export function loadBrushDefs(): BrushDef[] {
     return preset;
   });
   const customs = saved.filter(
-    (b) => !PRESET_BRUSHES.some((preset) => preset.id === b.id)
+    (b) =>
+      !deletedIds.has(b.id) &&
+      !PRESET_BRUSHES.some((preset) => preset.id === b.id)
   );
   const result = [...merged, ...customs];
   for (const def of GENERATED_TILESETS) {
+    const generatedId = `generated-${def.source}-16`;
+    if (deletedIds.has(generatedId)) continue;
     if (result.some((b) => b.tileset === def.source && b.kind === "grid16")) {
       continue;
     }
@@ -460,6 +485,19 @@ export function persistBrushDefs(brushes: BrushDef[]): void {
       (b): b is GridBrush => b.kind !== "wang"
     );
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(gridBrushes));
+    const presentIds = new Set(brushes.map((b) => b.id));
+    const deletedIds: string[] = [];
+    for (const preset of PRESET_BRUSHES) {
+      if (!presentIds.has(preset.id)) deletedIds.push(preset.id);
+    }
+    for (const def of GENERATED_TILESETS) {
+      const generatedId = `generated-${def.source}-16`;
+      if (!presentIds.has(generatedId)) deletedIds.push(generatedId);
+    }
+    window.localStorage.setItem(
+      DELETED_STORAGE_KEY,
+      JSON.stringify(deletedIds)
+    );
   } catch {
     // localStorage unavailable; edits still work for this session
   }

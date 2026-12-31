@@ -52,6 +52,7 @@ import {
   GRID16_LAYOUT,
   GRID9_ROLES,
   GRID9_ROLE_LABELS,
+  PAINT_LAYERS,
   createGeneratedGridBrush,
   emptyTerrainMasks,
   findBrush,
@@ -94,7 +95,12 @@ type EditorDialog =
   | { kind: "themeNew"; name: string }
   | { kind: "themeRename"; themeId: string; name: string }
   | { kind: "themeDelete"; themeId: string; name: string }
-  | { kind: "brushDelete"; brushId: string; brushLabel: string }
+  | {
+      kind: "brushDelete";
+      brushId: string;
+      brushLabel: string;
+      usageCount: number;
+    }
   | {
       kind: "object";
       art: string;
@@ -2007,19 +2013,30 @@ export function Editor() {
     );
   }
 
+  function countBrushCells(brushId: string): number {
+    let count = 0;
+    for (const layer of PAINT_LAYERS) {
+      for (const value of Object.values(masksRef.current[layer])) {
+        if (value === brushId) count += 1;
+      }
+    }
+    return count;
+  }
+
   function requestDeleteBrush(brushId: string) {
     const target = findBrush(brushes, brushId);
-    if (!target || target.builtin) return;
+    if (!target) return;
     setDialog({
       kind: "brushDelete",
       brushId,
       brushLabel: target.label,
+      usageCount: countBrushCells(brushId),
     });
   }
 
   function handleDeleteBrush(brushId: string) {
     const target = findBrush(brushes, brushId);
-    if (!target || target.builtin) {
+    if (!target) {
       setDialog(null);
       return;
     }
@@ -2400,11 +2417,14 @@ export function Editor() {
           <SidebarSection title="Brush" {...dragProps}>
               <div className="editor-brush-list">
                 {brushes.map((brush) => (
-                  <div key={brush.id} className="editor-brush-row">
+                  <div
+                    key={brush.id}
+                    className={`editor-brush-row${
+                      brush.id === selectedBrushId ? " active" : ""
+                    }`}
+                  >
                     <button
-                      className={`editor-brush-item${
-                        brush.id === selectedBrushId ? " active" : ""
-                      }`}
+                      className="editor-brush-item"
                       onClick={() => {
                         setSelectedBrushId(brush.id);
                         setEditGridCell(null);
@@ -2424,17 +2444,8 @@ export function Editor() {
                     <button
                       type="button"
                       className="editor-brush-delete"
-                      disabled={brush.builtin}
-                      title={
-                        brush.builtin
-                          ? "Built-in brushes cannot be deleted"
-                          : `Delete ${brush.label}`
-                      }
-                      aria-label={
-                        brush.builtin
-                          ? `Built-in brush ${brush.label}`
-                          : `Delete brush ${brush.label}`
-                      }
+                      title={`Delete ${brush.label}`}
+                      aria-label={`Delete brush ${brush.label}`}
                       onClick={() => requestDeleteBrush(brush.id)}
                     >
                       ×
@@ -2788,13 +2799,11 @@ export function Editor() {
                             Reset grid
                           </button>
                         )}
-                        {!activeBrush.builtin && (
-                          <button
-                            onClick={() => requestDeleteBrush(activeBrush.id)}
-                          >
-                            Delete brush
-                          </button>
-                        )}
+                        <button
+                          onClick={() => requestDeleteBrush(activeBrush.id)}
+                        >
+                          Delete brush
+                        </button>
                       </div>
                     </>
                   )}
@@ -3783,13 +3792,17 @@ export function Editor() {
                 className="ui-modal-btn ui-modal-danger"
                 onClick={() => handleDeleteBrush(dialog.brushId)}
               >
-                Delete brush
+                {dialog.usageCount > 0 ? "Delete anyway" : "Delete brush"}
               </button>
             </>
           }
         >
           <p className="ui-modal-note">
-            Delete brush "{dialog.brushLabel}"? This cannot be undone.
+            {dialog.usageCount > 0
+              ? `Brush "${dialog.brushLabel}" is used by ${dialog.usageCount} ${
+                  dialog.usageCount === 1 ? "cell" : "cells"
+                } on this map. Delete it anyway? Painted tiles will stay on the map.`
+              : `Delete brush "${dialog.brushLabel}"? This cannot be undone.`}
           </p>
         </Modal>
       )}
