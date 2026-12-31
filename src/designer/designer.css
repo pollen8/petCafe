@@ -246,6 +246,7 @@
 }
 
 .designer-canvas-shell {
+  position: relative;
   flex-shrink: 0;
   background-color: #292c33;
   background-image:
@@ -263,6 +264,21 @@
   image-rendering: pixelated;
   cursor: crosshair;
   touch-action: none;
+}
+
+.designer-canvas.brush-cursor {
+  cursor: none;
+}
+
+.designer-brush-cursor {
+  position: absolute;
+  box-sizing: border-box;
+  pointer-events: none;
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.85),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.45);
 }
 
 .designer-panel {

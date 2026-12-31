@@ -1479,6 +1479,24 @@ export function Designer() {
     return () => window.removeEventListener("keydown", handleSaveShortcut);
   });
 
+  const brushCursor = (() => {
+    if (tool !== "brush" || !hoverCell) return null;
+    const half = Math.floor((brushSize - 1) / 2);
+    const startX = hoverCell.x - half;
+    const startY = hoverCell.y - half;
+    const leftCells = Math.max(0, startX);
+    const topCells = Math.max(0, startY);
+    const rightCells = Math.min(width, startX + brushSize);
+    const bottomCells = Math.min(height, startY + brushSize);
+    if (rightCells <= leftCells || bottomCells <= topCells) return null;
+    return {
+      left: leftCells * zoom,
+      top: topCells * zoom,
+      width: (rightCells - leftCells) * zoom,
+      height: (bottomCells - topCells) * zoom,
+    };
+  })();
+
   return (
     <div className="designer-root">
       <header className="designer-topbar">
@@ -1789,7 +1807,9 @@ export function Designer() {
           >
             <canvas
               ref={canvasRef}
-              className="designer-canvas"
+              className={`designer-canvas${
+                tool === "brush" ? " brush-cursor" : ""
+              }`}
               style={{ width: width * zoom, height: height * zoom }}
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
@@ -1800,6 +1820,13 @@ export function Designer() {
               }}
               onContextMenu={(e) => e.preventDefault()}
             />
+            {brushCursor && (
+              <div
+                className="designer-brush-cursor"
+                style={brushCursor}
+                aria-hidden="true"
+              />
+            )}
           </div>
         </main>
 
