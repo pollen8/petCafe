@@ -46,6 +46,7 @@ export type OverlayOptions = {
   /** Tile being painted, previewed at hover cell */
   previewTile: SelectedTile | null;
   previewPlaceable: PlaceableDef | null;
+  marqueeRect: { x: number; y: number; w: number; h: number } | null;
   showCollisionCursor: boolean;
 };
 
@@ -327,6 +328,7 @@ export function drawOverlays(
     hoverCell,
     previewTile,
     previewPlaceable,
+    marqueeRect,
     showCollisionCursor,
     images,
   } = options;
@@ -339,6 +341,25 @@ export function drawOverlays(
   if (selectedObjectIndex !== null) {
     const obj = map.layers.objects[selectedObjectIndex];
     if (obj) drawSelectionOutline(ctx, obj, zoom);
+  }
+
+  if (marqueeRect) {
+    const mx = marqueeRect.x * s;
+    const my = marqueeRect.y * s;
+    const mw = marqueeRect.w * s;
+    const mh = marqueeRect.h * s;
+    ctx.fillStyle = "rgba(64, 156, 255, 0.16)";
+    ctx.fillRect(mx, my, mw, mh);
+    ctx.save();
+    ctx.setLineDash([6, 4]);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#7fd7ff";
+    ctx.strokeRect(mx + 1, my + 1, mw - 2, mh - 2);
+    ctx.setLineDash([]);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.7)";
+    ctx.strokeRect(mx + 0.5, my + 0.5, mw - 1, mh - 1);
+    ctx.restore();
   }
 
   if (hoverCell) {

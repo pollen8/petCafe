@@ -14,6 +14,14 @@ import { fetchMaps, saveMap, type MapFileEntry } from "./api";
 import { fetchArtList, type ArtEntry } from "../designer/api";
 import { loadCustomObjects, persistCustomObjects } from "./customObjects";
 import { normalizeMapTilesets } from "./normalizeMap";
+import {
+  clampMarqueeOffset,
+  clearMarqueeRegion,
+  marqueeContainsCell,
+  moveMarqueeRegion,
+  rectFromCells,
+  type MarqueeRect,
+} from "./marquee";
 import { QUESTS } from "../quests/quests";
 import { TileGeneratorPanel } from "./TileGeneratorPanel";
 import { AppBrand } from "../ui/AppBrand";
@@ -80,6 +88,7 @@ type Tool =
   | "collision"
   | "object"
   | "select"
+  | "marquee"
   | "generator";
 
 type LayerName = PaintLayer;
@@ -242,6 +251,24 @@ export function Editor() {
   const [selectedObjectIndex, setSelectedObjectIndex] = useState<number | null>(
     null
   );
+  const [marquee, setMarqueeState] = useState<MarqueeRect | null>(null);
+  const marqueeRef = useRef<MarqueeRect | null>(null);
+  const marqueeDragRef = useRef<{
+    startX: number;
+    startY: number;
+    currentX: number;
+    currentY: number;
+  } | null>(null);
+  const marqueeMoveRef = useRef<{
+    selection: MarqueeRect;
+    baseMap: Map;
+    baseMasks: TerrainMasks;
+    startCx: number;
+    startCy: number;
+    dx: number;
+    dy: number;
+    history: HistorySnapshot;
+  } | null>(null);
   const [hoverCell, setHoverCell] = useState<{ x: number; y: number } | null>(
     null
   );
@@ -291,6 +318,8 @@ export function Editor() {
   const dragHistoryRef = useRef<HistorySnapshot | null>(null);
   const saveRef = useRef<() => void>(() => {});
   const saveAsRef = useRef<() => void>(() => {});
+  const deleteMarqueeRef = useRef<() => void>(() => {});
+  const clearMarqueeRef = useRef<() => void>(() => {});
   const deleteRef = useRef<() => void>(() => {});
   const undoRef = useRef<() => void>(() => {});
   const redoRef = useRef<() => void>(() => {});
@@ -324,15 +353,18 @@ export function Editor() {
         redoRef.current();
         return;
       }
-      if (
-        (e.key === "Delete" || e.key === "Backspace") &&
-        selectedIndexRef.current !== null
-      ) {
-        e.preventDefault();
-        deleteRef.current();
+      if (e.key === "Delete" || e.key === "Backspace") {
+        if (marqueeRef.current) {
+          e.preventDefault();
+          deleteMarqueeRef.current();
+        } else if (selectedIndexRef.current !== null) {
+          e.preventDefault();
+          deleteRef.current();
+        }
       }
       if (e.key === "Escape") {
         setSelectedObjectIndex(null);
+        if (marqueeRef.current) clearMarqueeRef.current();
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -441,6 +473,7 @@ export function Editor() {
       hoverCell,
       previewTile,
       previewPlaceable,
+      marqueeRect: marquee,
       showCollisionCursor: tool === "collision",
     });
   }, [
@@ -460,6 +493,7 @@ export function Editor() {
     layer,
     activeBrush,
     brushes,
+    marquee,
   ]);
 
   async function refreshArtList(): Promise<ArtEntry[]> {
@@ -577,6 +611,7 @@ export function Editor() {
 
   function loadMapEntry(entry: MapFileEntry) {
     const cloned = cloneMap(entry.map);
+    clearMarquee();
     masksRef.current = terrainMasksFromMap(entry.map, brushesRef.current);
     setSelectedFile(entry.file);
     setFilePath(entry.file);
@@ -605,6 +640,7 @@ export function Editor() {
     if (isDirty && !window.confirm("Discard unsaved changes?")) return false;
     const relFile = `${name}.ts`;
     const created = makeEmptyMap(name, newWidth, newHeight);
+    clearMarquee();
     masksRef.current = emptyTerrainMasks();
     setSelectedFile("");
     setFilePath(relFile);
@@ -620,6 +656,7 @@ export function Editor() {
     if (!map) return;
     pushHistory();
     const cleared = makeEmptyMap(map.id, map.width, map.height);
+    clearMarquee();
     masksRef.current = emptyTerrainMasks();
     paintModeRef.current = null;
     dragObjectRef.current = null;
@@ -670,15 +707,60 @@ export function Editor() {
     if (saved) setDialog(null);
   }
 
-  function cellFromEvent(e: React.PointerEvent<HTMLCanvasElement>) {
+  function updateMarquee(next: MarqueeRect | null) {
+    marqueeRef.current = next;
+    setMarqueeState(next);
+  }
+
+  function clearMarquee() {
+    marqueeRef.current = null;
+    marqueeDragRef.current = null;
+    marqueeMoveRef.current = null;
+    setMarqueeState(null);
+  }
+
+  function clearMarqueeSelection() {
+    clearMarquee();
+    setStatus("Marquee cleared");
+  }
+
+  function deleteMarqueeSelection() {
+    if (!map || !marqueeRef.current) return;
+    const rect = marqueeRef.current;
+    const snapshot = captureSnapshot();
+    if (!snapshot) return;
+    const result = clearMarqueeRegion(
+      map,
+      masksRef.current,
+      layer,
+      brushes,
+      rect
+    );
+    pushHistory(snapshot);
+    masksRef.current = result.masks;
+    setMap(result.map);
+    setStatus(
+      `Cleared ${rect.w}×${rect.h} marquee area on ${LAYER_LABELS[layer]}`
+    );
+  }
+
+  function cellFromEvent(
+    e: React.PointerEvent<HTMLCanvasElement>,
+    clampToMap = false
+  ) {
     const canvas = canvasRef.current;
     if (!canvas || !map) return null;
     const rect = canvas.getBoundingClientRect();
     const px = (e.clientX - rect.left) / zoom;
     const py = (e.clientY - rect.top) / zoom;
-    const cx = Math.floor(px / TILE);
-    const cy = Math.floor(py / TILE);
-    if (cx < 0 || cy < 0 || cx >= map.width || cy >= map.height) return null;
+    let cx = Math.floor(px / TILE);
+    let cy = Math.floor(py / TILE);
+    if (clampToMap) {
+      cx = Math.max(0, Math.min(map.width - 1, cx));
+      cy = Math.max(0, Math.min(map.height - 1, cy));
+    } else if (cx < 0 || cy < 0 || cx >= map.width || cy >= map.height) {
+      return null;
+    }
     return { cx, cy, px, py };
   }
 
@@ -714,6 +796,7 @@ export function Editor() {
   }
 
   function restoreSnapshot(snapshot: HistorySnapshot) {
+    clearMarquee();
     masksRef.current = snapshot.masks;
     setMap(snapshot.map);
     setSelectedObjectIndex(snapshot.selectedObjectIndex);
@@ -842,6 +925,15 @@ export function Editor() {
     const width = map.width;
     const height = map.height;
     if (cx < 0 || cy < 0 || cx >= width || cy >= height) return;
+    const selection = marqueeRef.current;
+    if (selection && !marqueeContainsCell(selection, cx, cy)) {
+      setStatus("Fill must start inside the marquee selection");
+      return;
+    }
+    const canVisit = (x: number, y: number) => {
+      if (x < 0 || y < 0 || x >= width || y >= height) return false;
+      return !selection || marqueeContainsCell(selection, x, y);
+    };
     const layerArr = map.layers[layer];
     const startIndex = cy * width + cx;
     const startValue = layerArr[startIndex];
@@ -877,28 +969,28 @@ export function Editor() {
       filled.push(index);
       const x = index % width;
       const y = Math.floor(index / width);
-      if (x > 0) {
+      if (x > 0 && canVisit(x - 1, y)) {
         const n = index - 1;
         if (!visited.has(n) && layerArr[n] === startValue) {
           visited.add(n);
           pending.push(n);
         }
       }
-      if (x < width - 1) {
+      if (x < width - 1 && canVisit(x + 1, y)) {
         const n = index + 1;
         if (!visited.has(n) && layerArr[n] === startValue) {
           visited.add(n);
           pending.push(n);
         }
       }
-      if (y > 0) {
+      if (y > 0 && canVisit(x, y - 1)) {
         const n = index - width;
         if (!visited.has(n) && layerArr[n] === startValue) {
           visited.add(n);
           pending.push(n);
         }
       }
-      if (y < height - 1) {
+      if (y < height - 1 && canVisit(x, y + 1)) {
         const n = index + width;
         if (!visited.has(n) && layerArr[n] === startValue) {
           visited.add(n);
@@ -1064,6 +1156,37 @@ export function Editor() {
     dragHistoryRef.current = null;
     const { cx, cy, px, py } = cell;
 
+    if (tool === "marquee") {
+      setSelectedObjectIndex(null);
+      const existing = marqueeRef.current;
+      if (existing && marqueeContainsCell(existing, cx, cy)) {
+        const snapshot = captureSnapshot();
+        if (!snapshot) return;
+        marqueeMoveRef.current = {
+          selection: existing,
+          baseMap: map,
+          baseMasks: masksRef.current,
+          startCx: cx,
+          startCy: cy,
+          dx: 0,
+          dy: 0,
+          history: snapshot,
+        };
+        marqueeDragRef.current = null;
+      } else {
+        clearMarquee();
+        marqueeDragRef.current = {
+          startX: cx,
+          startY: cy,
+          currentX: cx,
+          currentY: cy,
+        };
+        updateMarquee({ x: cx, y: cy, w: 1, h: 1 });
+        setStatus(`Marquee: drag to select on ${LAYER_LABELS[layer]}`);
+      }
+      return;
+    }
+
     if (tool === "select") {
       const hit = objectIndexAt(map, px, py);
       setSelectedObjectIndex(hit);
@@ -1129,6 +1252,50 @@ export function Editor() {
 
   function onPointerMove(e: React.PointerEvent<HTMLCanvasElement>) {
     if (!map) return;
+    if (marqueeDragRef.current || marqueeMoveRef.current) {
+      const cell = cellFromEvent(e, true);
+      if (!cell) return;
+      setHoverCell({ x: cell.cx, y: cell.cy });
+      if (marqueeDragRef.current) {
+        const drag = marqueeDragRef.current;
+        drag.currentX = cell.cx;
+        drag.currentY = cell.cy;
+        updateMarquee(
+          rectFromCells(drag.startX, drag.startY, cell.cx, cell.cy)
+        );
+        return;
+      }
+      const move = marqueeMoveRef.current;
+      if (!move) return;
+      const clamped = clampMarqueeOffset(
+        map.width,
+        map.height,
+        move.selection,
+        cell.cx - move.startCx,
+        cell.cy - move.startCy
+      );
+      if (clamped.dx === move.dx && clamped.dy === move.dy) return;
+      move.dx = clamped.dx;
+      move.dy = clamped.dy;
+      const result = moveMarqueeRegion(
+        move.baseMap,
+        move.baseMasks,
+        layer,
+        brushes,
+        move.selection,
+        clamped.dx,
+        clamped.dy
+      );
+      masksRef.current = result.masks;
+      setMap(result.map);
+      updateMarquee({
+        x: move.selection.x + clamped.dx,
+        y: move.selection.y + clamped.dy,
+        w: move.selection.w,
+        h: move.selection.h,
+      });
+      return;
+    }
     const cell = cellFromEvent(e);
     setHoverCell(cell ? { x: cell.cx, y: cell.cy } : null);
     if (!cell) return;
@@ -1172,10 +1339,50 @@ export function Editor() {
     }
   }
 
+  function finishMarqueeInteraction() {
+    if (marqueeDragRef.current) {
+      const drag = marqueeDragRef.current;
+      marqueeDragRef.current = null;
+      const rect = rectFromCells(
+        drag.startX,
+        drag.startY,
+        drag.currentX,
+        drag.currentY
+      );
+      updateMarquee(rect);
+      setStatus(
+        `Marquee selected ${rect.w}×${rect.h} on ${LAYER_LABELS[layer]}`
+      );
+    }
+    if (marqueeMoveRef.current) {
+      const move = marqueeMoveRef.current;
+      marqueeMoveRef.current = null;
+      if (move.dx !== 0 || move.dy !== 0) {
+        pushHistory(move.history);
+        const sign = (value: number) => (value >= 0 ? `+${value}` : `${value}`);
+        setStatus(
+          `Moved marquee ${sign(move.dx)}, ${sign(move.dy)} cells on ${
+            LAYER_LABELS[layer]
+          }`
+        );
+      }
+    }
+  }
+
   function endPointer() {
     paintModeRef.current = null;
     dragObjectRef.current = null;
     dragHistoryRef.current = null;
+  }
+
+  function onPointerUp() {
+    finishMarqueeInteraction();
+    endPointer();
+  }
+
+  function onPointerCancel() {
+    finishMarqueeInteraction();
+    endPointer();
   }
 
   function updateSelectedObject(patch: Partial<MapObject>) {
@@ -1210,6 +1417,7 @@ export function Editor() {
     if (newW < 1 || newH < 1) return;
     if (!map) return;
     if (newW === map.width && newH === map.height) return;
+    clearMarquee();
     pushHistory();
     masksRef.current = resizeTerrainMasks(
       masksRef.current,
@@ -1356,6 +1564,8 @@ export function Editor() {
     setDialog({ kind: "saveAs", file: filePath || "untitled.ts" });
   };
   deleteRef.current = deleteSelectedObject;
+  deleteMarqueeRef.current = deleteMarqueeSelection;
+  clearMarqueeRef.current = clearMarqueeSelection;
   undoRef.current = undo;
   redoRef.current = redo;
   selectedIndexRef.current = selectedObjectIndex;
@@ -1801,6 +2011,7 @@ export function Editor() {
                   ["collision", "Collision"],
                   ["object", "Place object"],
                   ["select", "Select / move"],
+                  ["marquee", "Marquee"],
                   ["generator", "Tile generator"],
                 ] as [Tool, string][]
               ).map(([value, label]) => (
@@ -1878,6 +2089,36 @@ export function Editor() {
                 onCreated={handleGeneratedTilesetCreated}
                 onStatus={setStatus}
               />
+            </section>
+          )}
+
+          {tool === "marquee" && (
+            <section>
+              <h4>Marquee</h4>
+              <p className="editor-hint">
+                Drag on the map to select a rectangle on the active layer.
+                Drag inside the selection to move its tiles. Delete clears the
+                selected area; Escape or Deselect removes the selection. The
+                Fill area tool respects the selection boundaries.
+              </p>
+              {marquee ? (
+                <>
+                  <p className="editor-hint editor-hint-small">
+                    Selected {marquee.w}×{marquee.h} at ({marquee.x},{" "}
+                    {marquee.y}) on {LAYER_LABELS[layer]}
+                  </p>
+                  <div className="editor-coord-row">
+                    <button onClick={deleteMarqueeSelection}>
+                      Delete selection
+                    </button>
+                    <button onClick={clearMarqueeSelection}>Deselect</button>
+                  </div>
+                </>
+              ) : (
+                <p className="editor-hint editor-hint-small">
+                  No selection yet.
+                </p>
+              )}
             </section>
           )}
 
@@ -2646,14 +2887,18 @@ export function Editor() {
               height={map.height * TILE * zoom}
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
-              onPointerUp={endPointer}
-              onPointerCancel={endPointer}
+              onPointerUp={onPointerUp}
+              onPointerCancel={onPointerCancel}
               onPointerLeave={() => {
                 setHoverCell(null);
+                finishMarqueeInteraction();
                 endPointer();
               }}
               onContextMenu={(e) => e.preventDefault()}
-              style={{ imageRendering: "pixelated" }}
+              style={{
+                imageRendering: "pixelated",
+                cursor: tool === "marquee" ? "crosshair" : "default",
+              }}
             />
           )}
         </main>
