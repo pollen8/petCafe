@@ -29,7 +29,7 @@
     ],
     "offerText": "These exits you see to the sides are portals to other worlds, bring me 2 crystals from one of them and two octopus from the other.",
     "turnInText": "thanks for the trouble, we're having sushi tonight, as thanks have this cooking pot.",
-    "completedText": "Tiffany is still admiring the shiny crystals. Thank you, two-legs!",
+    "completedText": "(Tiffany is still admiring the shiny crystals.) Thank you, two-legs!",
     "reward": {
       "name": "Cooking Pot",
       "resource": "cookingPot"

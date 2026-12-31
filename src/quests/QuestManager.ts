@@ -181,7 +181,7 @@ export class QuestManager extends GameObject {
             `${objective.label.toLowerCase()} ${objective.current}/${objective.required}`
         )
         .join(", ");
-      return `${def.giver} still needs ${missing}.`;
+      return `(${def.giver} still needs ${missing}.)`;
     }
     for (const objective of def.objectives) {
       if (
@@ -190,7 +190,7 @@ export class QuestManager extends GameObject {
           objective.required
         )
       ) {
-        return `${def.giver} is not ready to trade yet.`;
+        return `(${def.giver} is not ready to trade yet.)`;
       }
     }
     this.active.delete(id);
