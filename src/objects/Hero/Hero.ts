@@ -67,8 +67,12 @@ export class Hero extends GameObject {
     return this.heroFacing;
   }
 
+  public setFacing(facing: "up" | "down" | "left" | "right") {
+    this.heroFacing = facing;
+  }
+
   step(_delta: number, root: Main) {
-    if (root.dialogue || root.questLogOpen) {
+    if (root.paused || root.dialogue || root.questLogOpen) {
       this.playStandAnimation();
       return;
     }

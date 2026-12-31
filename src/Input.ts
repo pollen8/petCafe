@@ -14,6 +14,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
 
 export class Input {
   private heldKeys: InputDirection[] = [];
+  private enabled = true;
 
   constructor() {
     document.addEventListener("keydown", this.handleKeyDown);
@@ -41,8 +42,13 @@ export class Input {
     }
   }
 
+  public setEnabled(enabled: boolean) {
+    this.enabled = enabled;
+    if (!enabled) this.heldKeys = [];
+  }
+
   private handleKeyDown = (e: KeyboardEvent) => {
-    if (isTypingTarget(e.target)) return;
+    if (!this.enabled || isTypingTarget(e.target)) return;
     if (e.code === "Space") {
       e.preventDefault();
       if (!e.repeat) events.emit("INTERACT");
@@ -60,6 +66,7 @@ export class Input {
   };
 
   private handleKeyUp = (e: KeyboardEvent) => {
+    if (!this.enabled) return;
     const direction = this.getDirection(e.code);
     if (!direction) return;
     if (!isTypingTarget(e.target)) e.preventDefault();

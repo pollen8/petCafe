@@ -5,6 +5,7 @@ import { loadMapById } from "../../levels/mapRegistry";
 import type { Map } from "../../levels/types";
 import { Vector2 } from "../../Vector2";
 import { ArtObject } from "../ArtObject/ArtObject";
+import { createCookingPotSprite } from "../ArtObject/cookingPot";
 import { Exit, type ExitPortalTarget } from "../Exit/Exit";
 import { Hero } from "../Hero/Hero";
 import { NPC } from "../NPC/NPC";
@@ -50,7 +51,11 @@ export class Level extends GameObject {
     events.on("HERO_PORTAL", this, (target: ExitPortalTarget) => {
       void this.followPortal(target);
     });
-    this.map.layers.objects.forEach((item) => {
+    this.map.layers.objects.forEach((item, index) => {
+      const addMapObject = (gameObject: GameObject) => {
+        gameObject.id = `map-object-${index}`;
+        this.addChild(gameObject);
+      };
       if (item.type === "Hero" && !props.heroPosition) {
         const heroPosition = new Vector2(
           Math.floor(item.x / 16),
@@ -73,7 +78,7 @@ export class Level extends GameObject {
                   typeof item.targetY === "number" ? item.targetY : undefined,
               }
             : undefined;
-        this.addChild(
+        addMapObject(
           new Exit(
             gridCells(Math.floor(item.x / 16)),
             gridCells(Math.floor(item.y / 16)),
@@ -82,7 +87,7 @@ export class Level extends GameObject {
         );
       }
       if (item.type === "Rod") {
-        this.addChild(
+        addMapObject(
           new Rod(
             gridCells(Math.floor(item.x / 16)),
             gridCells(Math.floor(item.y / 16))
@@ -90,7 +95,7 @@ export class Level extends GameObject {
         );
       }
       if (item.type === "Pickup") {
-        this.addChild(
+        addMapObject(
           new Pickup(
             Math.floor(item.x),
             Math.floor(item.y),
@@ -103,7 +108,7 @@ export class Level extends GameObject {
         );
       }
       if (item.type === "Sprite" && item.art) {
-        this.addChild(
+        addMapObject(
           new ArtObject(
             Math.floor(item.x),
             Math.floor(item.y),
@@ -114,7 +119,7 @@ export class Level extends GameObject {
         );
       }
       if (item.type === "NPC") {
-        this.addChild(
+        addMapObject(
           new NPC(
             gridCells(Math.floor(item.x / 16)),
             gridCells(Math.floor(item.y / 16)),
@@ -145,6 +150,63 @@ export class Level extends GameObject {
     return this.children.find((child) => child instanceof Hero) as
       | Hero
       | undefined;
+  }
+
+  public getRemovedObjectIndices(): number[] {
+    const removed: number[] = [];
+    this.map.layers.objects.forEach((item, index) => {
+      if (item.type !== "Pickup" && item.type !== "Rod") return;
+      const id = `map-object-${index}`;
+      if (!this.children.some((child) => child.id === id)) {
+        removed.push(index);
+      }
+    });
+    return removed;
+  }
+
+  public getPlacedCookingPotIndices(): number[] {
+    const placed: number[] = [];
+    this.map.layers.objects.forEach((item, index) => {
+      if (item.type !== "Sprite" || item.art !== "campfire") return;
+      const id = `map-object-${index}`;
+      const campfire = this.children.find(
+        (child) => child.id === id && child instanceof ArtObject
+      );
+      if (
+        campfire instanceof ArtObject &&
+        campfire.children.some((child) => child.id === "cooking-pot")
+      ) {
+        placed.push(index);
+      }
+    });
+    return placed;
+  }
+
+  public restoreWorldState(removedObjects: number[], placedPots: number[]) {
+    const removed = new Set(removedObjects);
+    for (const index of removed) {
+      const child = this.children.find(
+        (candidate) => candidate.id === `map-object-${index}`
+      );
+      child?.destroy();
+    }
+    for (const index of placedPots) {
+      if (removed.has(index)) continue;
+      const object = this.map.layers.objects[index];
+      if (!object || object.type !== "Sprite" || object.art !== "campfire") {
+        continue;
+      }
+      const campfire = this.children.find(
+        (child) =>
+          child.id === `map-object-${index}` && child instanceof ArtObject
+      );
+      if (
+        campfire instanceof ArtObject &&
+        !campfire.children.some((child) => child.id === "cooking-pot")
+      ) {
+        campfire.addChild(createCookingPotSprite());
+      }
+    }
   }
 
   private async followPortal(target: ExitPortalTarget) {

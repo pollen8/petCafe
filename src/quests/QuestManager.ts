@@ -3,6 +3,7 @@ import { GameObject } from "../GameObject";
 import type { Inventory } from "../objects/Inventory/Inventory";
 import { resoures, type ResourceState } from "../Resources";
 import { Vector2 } from "../Vector2";
+import type { SavedQuestState } from "../save/types";
 import {
   QUESTS,
   type QuestDef,
@@ -104,6 +105,31 @@ export class QuestManager extends GameObject {
 
   getActiveQuests(): QuestProgress[] {
     return this.getAllQuests().filter((quest) => quest.status === "active");
+  }
+
+  getSnapshot(): SavedQuestState {
+    return {
+      active: [...this.active],
+      completed: [...this.completed],
+    };
+  }
+
+  restoreSnapshot(snapshot: SavedQuestState) {
+    this.active.clear();
+    this.completed.clear();
+    this.progressKeys.clear();
+    this.notice = null;
+    for (const id of snapshot.completed) {
+      if (this.defs.has(id)) this.completed.add(id);
+    }
+    for (const id of snapshot.active) {
+      if (this.defs.has(id) && !this.completed.has(id)) this.active.add(id);
+    }
+    for (const id of this.active) {
+      const def = this.defs.get(id);
+      if (!def) continue;
+      this.progressKeys.set(id, this.progressKey(this.buildProgress(def)));
+    }
   }
 
   acceptQuest(id: string, offerText?: string): string | null {

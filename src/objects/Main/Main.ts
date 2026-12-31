@@ -4,15 +4,17 @@ import { GameObject } from "../../GameObject";
 import { Input } from "../../Input";
 import { Vector2 } from "../../Vector2";
 import { Mouse } from "../../Mouse";
-import { resoures } from "../../Resources";
-import { Sprite } from "../../Sprite";
 import { ArtObject } from "../ArtObject/ArtObject";
+import { createCookingPotSprite } from "../ArtObject/cookingPot";
 import { Inventory } from "../Inventory/Inventory";
-import type { Level } from "../Level/Level";
+import { Level } from "../Level/Level";
 import { Hero } from "../Hero/Hero";
 import { NPC } from "../NPC/NPC";
+import { CaveLevel1 } from "../../levels/CaveLevel1";
+import { loadMapById } from "../../levels/mapRegistry";
 import { QuestManager } from "../../quests/QuestManager";
 import { drawQuestLog, drawQuestTracker } from "../../quests/QuestHud";
+import type { GameSnapshot } from "../../save/types";
 
 const COOKING_POT_NAMES = ["Cooking Pot", "cookingPot"];
 
@@ -27,6 +29,7 @@ export class Main extends GameObject {
   public camera: Camera;
   public dialogue: DialogueState | null = null;
   public questLogOpen = false;
+  public paused = false;
   private inventory: Inventory;
   private questManager: QuestManager;
   private uiTime = 0;
@@ -61,6 +64,58 @@ export class Main extends GameObject {
     this.level = levelInstance;
     this.addChild(this.level);
     this.camera.setLevel(this.level);
+  }
+
+  setPaused(paused: boolean) {
+    this.paused = paused;
+    this.input.setEnabled(!paused);
+  }
+
+  captureGameState(): GameSnapshot | null {
+    const level = this.level;
+    const hero = level?.getHero();
+    if (!level || !hero) return null;
+    return {
+      version: 1,
+      mapId: level.map.id,
+      hero: {
+        x: Math.round(hero.position.x / 16) * 16,
+        y: Math.round(hero.position.y / 16) * 16,
+        facing: hero.facing,
+      },
+      inventory: this.inventory.getSnapshot(),
+      quests: this.questManager.getSnapshot(),
+      removedObjects: level.getRemovedObjectIndices(),
+      placedPots: level.getPlacedCookingPotIndices(),
+    };
+  }
+
+  async loadGameState(snapshot: GameSnapshot): Promise<void> {
+    const map = await loadMapById(snapshot.mapId);
+    if (!map) {
+      throw new Error(`Saved map "${snapshot.mapId}" could not be found.`);
+    }
+    const level = new Level({
+      map,
+      heroPosition: new Vector2(snapshot.hero.x, snapshot.hero.y),
+    });
+    level.restoreWorldState(
+      snapshot.removedObjects ?? [],
+      snapshot.placedPots ?? []
+    );
+    const hero = level.getHero();
+    if (hero) hero.setFacing(snapshot.hero.facing);
+    this.inventory.restoreSnapshot(snapshot.inventory ?? []);
+    this.questManager.restoreSnapshot(
+      snapshot.quests ?? { active: [], completed: [] }
+    );
+    this.setLevel(level);
+  }
+
+  startNewGame() {
+    this.inventory.restoreSnapshot([]);
+    this.questManager.restoreSnapshot({ active: [], completed: [] });
+    this.setLevel(new CaveLevel1());
   }
 
   step(delta: number) {
@@ -119,14 +174,7 @@ export class Main extends GameObject {
     }
     if (this.inventory.countItemsByName(COOKING_POT_NAMES) < 1) return false;
     if (!this.inventory.removeItemsByName(COOKING_POT_NAMES, 1)) return false;
-    const pot = new Sprite({
-      resource: resoures.images.cookingPot,
-      frameSize: new Vector2(32, 32),
-      scale: 0.5,
-      position: new Vector2(6, 2),
-    });
-    pot.id = "cooking-pot";
-    campfire.addChild(pot);
+    campfire.addChild(createCookingPotSprite());
     return true;
   }
 

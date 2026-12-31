@@ -1,10 +1,17 @@
-import { useEffect, useRef, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { Vector2 } from "./Vector2";
 import { GameLoop } from "./GameLoop";
 import { Main } from "./objects/Main/Main";
 import { CaveLevel1 } from "./levels/CaveLevel1";
 import { events } from "./Events";
 import { QUEST_LOGO_RECT } from "./quests/QuestHud";
+import { GameMenu } from "./ui/GameMenu";
+import {
+  loadAutosave,
+  saveAutosave,
+} from "./save/saveStorage";
+import type { GameSnapshot } from "./save/types";
+import type { EventName } from "./Events";
 
 const baseWidth = 300;
 const baseHeight = 180;
@@ -33,8 +40,22 @@ function pointerOnQuestLogo(event: MouseEvent<HTMLCanvasElement>): boolean {
   );
 }
 
+const AUTOSAVE_EVENTS: EventName[] = [
+  "INTERACT",
+  "HERO_PICKS_UP_ITEM",
+  "CHANGE_LEVEL",
+  "QUEST_ACCEPTED",
+  "QUEST_PROGRESS",
+  "QUEST_COMPLETED",
+];
+
 const Game = () => {
   const ref = useRef<HTMLCanvasElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    mainScene.setPaused(menuOpen);
+  }, [menuOpen]);
 
   useEffect(() => {
     const canvas = ref.current;
@@ -80,36 +101,109 @@ const Game = () => {
       mainScene.drawUI(ctx);
     };
 
+    let cancelled = false;
+    let readyForAutosave = false;
+    const pendingTimeouts = new Set<number>();
+
+    const restoreAutosave = async () => {
+      const autosave = loadAutosave();
+      if (!autosave) {
+        readyForAutosave = true;
+        return;
+      }
+      try {
+        await mainScene.loadGameState(autosave.snapshot);
+      } catch (error) {
+        console.warn("Could not restore auto-save; starting a new game.", error);
+        if (!cancelled) mainScene.startNewGame();
+      } finally {
+        if (!cancelled) readyForAutosave = true;
+      }
+    };
+
+    const autosaveNow = () => {
+      if (cancelled || !readyForAutosave) return;
+      const snapshot = mainScene.captureGameState();
+      if (snapshot) saveAutosave(snapshot);
+    };
+
+    const scheduleAutosave = () => {
+      if (cancelled || !readyForAutosave) return;
+      const timeout = window.setTimeout(() => {
+        pendingTimeouts.delete(timeout);
+        autosaveNow();
+      }, 0);
+      pendingTimeouts.add(timeout);
+    };
+
+    const autosaveEvents = AUTOSAVE_EVENTS.map((eventName) =>
+      events.on(eventName, mainScene, scheduleAutosave)
+    );
+    const autosaveInterval = window.setInterval(autosaveNow, 1000);
+    window.addEventListener("beforeunload", autosaveNow);
+    const handleVisibilityChange = () => {
+      if (document.hidden) autosaveNow();
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    void restoreAutosave();
+
     const loop = new GameLoop(update, draw);
     loop.start();
 
     return () => {
+      cancelled = true;
+      autosaveEvents.forEach((id) => events.off(id));
+      pendingTimeouts.forEach((timeout) => window.clearTimeout(timeout));
+      window.clearInterval(autosaveInterval);
+      window.removeEventListener("beforeunload", autosaveNow);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("resize", resize);
       loop.stop?.();
     };
   }, []);
 
+  const handleLoadSnapshot = async (snapshot: GameSnapshot) => {
+    await mainScene.loadGameState(snapshot);
+    saveAutosave(snapshot);
+  };
+
+  const handleNewGame = async () => {
+    mainScene.startNewGame();
+    const snapshot = mainScene.captureGameState();
+    if (snapshot) saveAutosave(snapshot);
+  };
+
   return (
-    <canvas
-      ref={ref}
-      onClick={(event) => {
-        if (pointerOnQuestLogo(event)) {
-          window.location.href = "/quests";
-        }
-      }}
-      onMouseMove={(event) => {
-        const canvas = event.currentTarget;
-        canvas.style.cursor = pointerOnQuestLogo(event) ? "pointer" : "default";
-      }}
-      style={{
-        position: "fixed",
-        top: 0,
-        left: 0,
-        imageRendering: "crisp-edges",
-        zIndex: 1,
-        border: "1px solid black",
-      }}
-    />
+    <>
+      <canvas
+        ref={ref}
+        onClick={(event) => {
+          if (pointerOnQuestLogo(event)) {
+            window.location.href = "/quests";
+          }
+        }}
+        onMouseMove={(event) => {
+          const canvas = event.currentTarget;
+          canvas.style.cursor = pointerOnQuestLogo(event) ? "pointer" : "default";
+        }}
+        style={{
+          position: "fixed",
+          top: 0,
+          left: 0,
+          imageRendering: "crisp-edges",
+          zIndex: 1,
+          border: "1px solid black",
+        }}
+      />
+      <GameMenu
+        isOpen={menuOpen}
+        onOpenChange={setMenuOpen}
+        captureSnapshot={() => mainScene.captureGameState()}
+        onLoadSnapshot={handleLoadSnapshot}
+        onNewGame={handleNewGame}
+      />
+    </>
   );
 };
 

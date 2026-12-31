@@ -3,6 +3,7 @@ import { normalizeItemName } from "../../helpers/itemNames";
 import { GameObject } from "../../GameObject";
 import { type ResourceState, resoures } from "../../Resources";
 import { Vector2 } from "../../Vector2";
+import type { SavedInventoryItem } from "../../save/types";
 import { Button } from "./Button";
 import { InventoryItem } from "./InventoryItem";
 
@@ -12,6 +13,32 @@ type InventoryStack = {
 	count: number;
 	name: string;
 };
+
+function resourceFromArt(art: string): ResourceState {
+	const image = new Image();
+	const state: ResourceState = { image, isLoaded: false };
+	image.onload = () => {
+		state.isLoaded = true;
+	};
+	image.onerror = () => {
+		console.warn(`Inventory art failed to load: /art/${art}.png`);
+	};
+	image.src = `/art/${encodeURIComponent(art)}.png`;
+	return state;
+}
+
+function resourceFromSrc(src: string): ResourceState {
+	const image = new Image();
+	const state: ResourceState = { image, isLoaded: false };
+	image.onload = () => {
+		state.isLoaded = true;
+	};
+	image.onerror = () => {
+		console.warn(`Inventory image failed to load: ${src}`);
+	};
+	image.src = src;
+	return state;
+}
 
 export class Inventory extends GameObject {
 	private items: InventoryStack[] = [
@@ -37,21 +64,62 @@ export class Inventory extends GameObject {
 			},
 		);
 	}
-	addItem(resource: ResourceState, name: string) {
+	private addStack(resource: ResourceState, name: string, count: number) {
 		const key = this.resourceKey(resource, name);
 		const existing = this.items.find(
 			(item) => this.resourceKey(item.resource) === key
 		);
 		if (existing) {
-			existing.count += 1;
+			existing.count += count;
 		} else {
 			this.nextId++;
 			this.items.push({
 				id: this.nextId,
 				resource,
-				count: 1,
+				count,
 				name,
 			});
+		}
+	}
+	addItem(resource: ResourceState, name: string, count = 1) {
+		this.addStack(resource, name, count);
+		this.renderInventory();
+	}
+	getSnapshot(): SavedInventoryItem[] {
+		return this.items.map((item) => {
+			const src = item.resource.image.getAttribute("src") ?? "";
+			const artMatch = src.match(/\/art\/([^/]+\.png)$/);
+			const art = artMatch ? decodeURIComponent(artMatch[1]) : undefined;
+			const resourceKey = Object.entries(resoures.images).find(
+				([, state]) => state.image.src === item.resource.image.src
+			)?.[0];
+			return {
+				name: item.name,
+				count: item.count,
+				...(art ? { art } : {}),
+				...(resourceKey ? { resourceKey } : {}),
+				...(src ? { src } : {}),
+			};
+		});
+	}
+	restoreSnapshot(items: SavedInventoryItem[]) {
+		this.items = [];
+		this.nextId = 0;
+		for (const item of items) {
+			if (!item || item.count < 1) continue;
+			let resource: ResourceState | undefined;
+			if (item.art) {
+				resource = resourceFromArt(item.art);
+			} else if (item.resourceKey) {
+				resource = resoures.images[item.resourceKey];
+			} else if (item.src) {
+				resource = resourceFromSrc(item.src);
+			}
+			if (!resource) {
+				console.warn(`Inventory item resource not found: ${item.name}`);
+				continue;
+			}
+			this.addStack(resource, item.name, item.count);
 		}
 		this.renderInventory();
 	}
@@ -90,7 +158,7 @@ export class Inventory extends GameObject {
 		return true;
 	}
 	renderInventory() {
-		this.children.forEach((c) => {
+		[...this.children].forEach((c) => {
 			c.destroy();
 		});
 		this.items.forEach((item, index) => {
