@@ -1916,6 +1916,32 @@ export function Editor() {
     resetSectionDrag();
   }
 
+  function handleCollapsedPanelDragOver(
+    panel: SidebarPanelId,
+    e: React.DragEvent<HTMLElement>
+  ) {
+    if (!draggedSectionRef.current) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = "move";
+    setSectionDropTarget({ panel, overId: null, position: "end" });
+    setOpenEmptyPanels((prev) =>
+      prev[panel] ? prev : { ...prev, [panel]: true }
+    );
+  }
+
+  function handleCollapsedPanelDrop(
+    panel: SidebarPanelId,
+    e: React.DragEvent<HTMLElement>
+  ) {
+    const dragged = draggedSectionRef.current;
+    if (!dragged) return;
+    e.preventDefault();
+    e.stopPropagation();
+    moveSidebarSection(dragged, { panel, overId: null, position: "end" });
+    resetSectionDrag();
+  }
+
   function moveSidebarSection(
     sectionId: SidebarSectionId,
     target: {
@@ -3257,6 +3283,8 @@ export function Editor() {
           className={`editor-sidebar editor-sidebar-${panel}${
             panel === "right" ? " editor-sidebar-right" : ""
           } is-collapsed`}
+          onDragOver={(e) => handleCollapsedPanelDragOver(panel, e)}
+          onDrop={(e) => handleCollapsedPanelDrop(panel, e)}
         >
           <button
             type="button"
