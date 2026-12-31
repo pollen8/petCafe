@@ -6,6 +6,12 @@ import {
   formatErrors,
   validateProjectWithOverrides,
 } from "./projectDataLoader.ts";
+import {
+  FileConflictError,
+  fileRevision,
+  writeAtomicWithBackup,
+  writeRevisionedFile,
+} from "./editorFileStore.ts";
 
 const ART_DIR = path.resolve(process.cwd(), "public/art");
 const PUBLIC_DIR = path.resolve(process.cwd(), "public");
@@ -25,6 +31,7 @@ type ArtEntry = {
   url: string;
   width: number;
   height: number;
+  revision: string;
 };
 
 const DEFAULT_PALETTE_COLORS = [
@@ -112,6 +119,7 @@ function artEntryFromFile(name: string, filePath: string): ArtEntry | null {
       url: `/art/${name}.png`,
       width: size.width,
       height: size.height,
+      revision: fileRevision(filePath) ?? "",
     };
   } catch {
     return null;
@@ -142,11 +150,9 @@ function defaultPalettes(): Palette[] {
 }
 
 function writePalettes(palettes: Palette[]) {
-  fs.mkdirSync(path.dirname(PALETTES_FILE), { recursive: true });
-  fs.writeFileSync(
+  writeAtomicWithBackup(
     PALETTES_FILE,
-    JSON.stringify(palettes, null, 2) + "\n",
-    "utf-8"
+    JSON.stringify(palettes, null, 2) + "\n"
   );
 }
 
@@ -242,7 +248,18 @@ export function designerPlugin(): Plugin {
               const body = (await readJsonBody(req)) as {
                 name?: unknown;
                 imageDataUrl?: unknown;
+                baseRevision?: unknown;
               };
+              let baseRevision: string | null = null;
+              if (typeof body.baseRevision === "string") {
+                baseRevision = body.baseRevision;
+              } else if (
+                body.baseRevision !== undefined &&
+                body.baseRevision !== null
+              ) {
+                sendJson(res, 400, { error: "Invalid baseRevision" });
+                return;
+              }
               const name =
                 typeof body.name === "string" ? body.name.trim() : "";
               if (!isSlug(name, 64)) {
@@ -289,17 +306,31 @@ export function designerPlugin(): Plugin {
                 sendJson(res, 400, { error: "Invalid art file path" });
                 return;
               }
-              fs.writeFileSync(absPath, png);
-              sendJson(res, 200, {
-                ok: true,
-                item: {
-                  name,
-                  file: `public/art/${name}.png`,
-                  url: `/art/${name}.png`,
-                  width: size.width,
-                  height: size.height,
-                },
-              });
+              try {
+                const saved = writeRevisionedFile(absPath, png, baseRevision);
+                sendJson(res, 200, {
+                  ok: true,
+                  item: {
+                    name,
+                    file: `public/art/${name}.png`,
+                    url: `/art/${name}.png`,
+                    width: size.width,
+                    height: size.height,
+                    revision: saved.revision,
+                  },
+                });
+              } catch (err) {
+                if (err instanceof FileConflictError) {
+                  sendJson(res, 409, {
+                    error:
+                      "Art file changed on disk since it was loaded. Reload it or confirm overwriting.",
+                    conflict: true,
+                    currentRevision: err.currentRevision,
+                  });
+                  return;
+                }
+                throw err;
+              }
               return;
             }
             sendJson(res, 405, { error: "Method not allowed" });
@@ -330,6 +361,8 @@ export function designerPlugin(): Plugin {
             res.statusCode = 200;
             res.setHeader("Content-Type", "image/png");
             res.setHeader("Cache-Control", "no-store");
+            const revision = fileRevision(absPath);
+            if (revision) res.setHeader("X-File-Revision", revision);
             res.end(buffer);
             return;
           }
@@ -384,12 +417,13 @@ export function designerPlugin(): Plugin {
               });
               return;
             }
-            fs.writeFileSync(absPath, png);
+            const saved = writeAtomicWithBackup(absPath, png);
             sendJson(res, 200, {
               ok: true,
               image: body.image,
               width: nextSize.width,
               height: nextSize.height,
+              revision: saved.revision,
             });
             return;
           }

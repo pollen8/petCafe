@@ -103,6 +103,35 @@ import {
   type Visibility,
 } from "./draw";
 import "./editor.css";
+import { ApiError } from "../workflow/http";
+import {
+  clearDraft,
+  formatDraftTime,
+  loadDraft,
+  saveDraft,
+  type DraftEnvelope,
+} from "../workflow/drafts";
+import { useUnsavedChangesWarning } from "../workflow/useUnsavedChangesWarning";
+import { useProjectProblems } from "../workflow/useProjectProblems";
+import { ProblemsPanel } from "../workflow/ProblemsPanel";
+import { ConflictModal } from "../workflow/ConflictModal";
+import { BackupsModal } from "../workflow/BackupsModal";
+import {
+  genericProblemLinks,
+  indexFromPath,
+  levelFilePath,
+  type ProblemLink,
+} from "../workflow/links";
+import {
+  buildPlaytestSnapshot,
+  createPlaytestSession,
+  type PlaytestPreset,
+} from "../workflow/playtest";
+
+type MapDraft = {
+  map: Map;
+  masks: TerrainMasks;
+};
 
 type EditorDialog =
   | { kind: "new" }
@@ -567,6 +596,27 @@ export function Editor() {
   const [openEmptyPanels, setOpenEmptyPanels] = useState<
     Record<SidebarPanelId, boolean>
   >({ left: false, right: false });
+  const [revision, setRevision] = useState<string | null>(null);
+  const [recoveryDraft, setRecoveryDraft] =
+    useState<DraftEnvelope<MapDraft> | null>(null);
+  const [saveConflict, setSaveConflict] = useState<{
+    file: string;
+    payload: Map;
+    currentRevision: string | null;
+  } | null>(null);
+  const [backupsOpen, setBackupsOpen] = useState(false);
+  const [playtestOpen, setPlaytestOpen] = useState(false);
+  const [playtestPreset, setPlaytestPreset] =
+    useState<PlaytestPreset>("map-start");
+  const [playtestQuestId, setPlaytestQuestId] = useState<string>(
+    QUESTS[0]?.id ?? ""
+  );
+  const [playtestError, setPlaytestError] = useState("");
+  const {
+    issues: projectIssues,
+    loading: problemsLoading,
+    refresh: refreshProblems,
+  } = useProjectProblems();
 
   const allPlaceables = [
     ...PLACEABLES,
@@ -717,6 +767,45 @@ export function Editor() {
 
   const isDirty = map !== null && JSON.stringify(map) !== savedSnapshot;
 
+  useUnsavedChangesWarning(isDirty);
+
+  useEffect(() => {
+    if (!isDirty || !map || recoveryDraft) return;
+    const timeout = window.setTimeout(() => {
+      saveDraft<MapDraft>("editor", ACTIVE_GAME.id, {
+        target: filePath || `${map.id}.ts`,
+        label: filePath || `${map.id}.ts (unsaved)`,
+        savedAt: Date.now(),
+        data: { map, masks: masksRef.current },
+      });
+    }, 800);
+    return () => window.clearTimeout(timeout);
+  }, [map, filePath, isDirty, recoveryDraft]);
+
+  useEffect(() => {
+    if (!isDirty || !map || recoveryDraft) return;
+    const flushDraft = () => {
+      saveDraft<MapDraft>("editor", ACTIVE_GAME.id, {
+        target: filePath || `${map.id}.ts`,
+        label: filePath || `${map.id}.ts (unsaved)`,
+        savedAt: Date.now(),
+        data: { map, masks: masksRef.current },
+      });
+    };
+    window.addEventListener("pagehide", flushDraft);
+    window.addEventListener("beforeunload", flushDraft);
+    return () => {
+      window.removeEventListener("pagehide", flushDraft);
+      window.removeEventListener("beforeunload", flushDraft);
+    };
+  }, [map, filePath, isDirty, recoveryDraft]);
+
+  useEffect(() => {
+    if (map && !isDirty && !recoveryDraft) {
+      clearDraft("editor", ACTIVE_GAME.id);
+    }
+  }, [map, isDirty, recoveryDraft]);
+
   useEffect(() => {
     let cancelled = false;
     Promise.all(EDITOR_IMAGES.map((src) => loadImage(src)))
@@ -740,20 +829,65 @@ export function Editor() {
       .then((entries) => {
         if (cancelled) return;
         setMaps(entries);
-        const first = entries[0];
+        const params = new URLSearchParams(window.location.search);
+        const fileParam = params.get("file");
+        const mapIdParam = params.get("mapId");
+        const objectIdParam = params.get("objectId");
+        const objectIndexParam = params.get("objectIndex");
+        let target = entries.find(
+          (entry) =>
+            fileParam !== null &&
+            (entry.file === fileParam || entry.file === `${fileParam}.ts`)
+        );
+        if (!target && mapIdParam) {
+          target = entries.find((entry) => entry.id === mapIdParam);
+        }
+        if (!target && objectIdParam) {
+          target = entries.find((entry) =>
+            entry.map.layers.objects.some(
+              (object) => object.id === objectIdParam
+            )
+          );
+        }
+        const first = target ?? entries[0];
         if (first) {
-          const cloned = cloneMap(first.map);
-          masksRef.current = terrainMasksFromMap(first.map, brushesRef.current);
-          setSelectedFile(first.file);
-          setFilePath(first.file);
-          setMap(cloned);
-          setSavedSnapshot(JSON.stringify(cloned));
-          undoStackRef.current = [];
-          redoStackRef.current = [];
-          dragHistoryRef.current = null;
-          setCanUndo(false);
-          setCanRedo(false);
-          setStatus(`Loaded ${first.file}`);
+          loadMapEntry(first);
+          let objectIndex = objectIdParam
+            ? first.map.layers.objects.findIndex(
+                (object) => object.id === objectIdParam
+              )
+            : -1;
+          if (objectIndex < 0 && objectIndexParam !== null) {
+            const index = Number(objectIndexParam);
+            if (
+              Number.isInteger(index) &&
+              index >= 0 &&
+              index < first.map.layers.objects.length
+            ) {
+              objectIndex = index;
+            }
+          }
+          if (objectIndex >= 0) setSelectedObjectIndex(objectIndex);
+        }
+        const draft = loadDraft<MapDraft>("editor", ACTIVE_GAME.id);
+        if (
+          draft &&
+          draft.data &&
+          typeof draft.data === "object" &&
+          draft.data.map &&
+          Array.isArray(draft.data.map.layers?.objects)
+        ) {
+          const matching = entries.find(
+            (entry) => entry.file === draft.target
+          );
+          if (
+            matching &&
+            JSON.stringify(draft.data.map) === JSON.stringify(matching.map)
+          ) {
+            clearDraft("editor", ACTIVE_GAME.id);
+          } else {
+            setRecoveryDraft(draft);
+          }
         }
       })
       .catch((err) => {
@@ -763,6 +897,8 @@ export function Editor() {
     return () => {
       cancelled = true;
     };
+    // Initial load only; loadMapEntry is a stable helper declared below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
 
@@ -1150,6 +1286,7 @@ export function Editor() {
     masksRef.current = terrainMasksFromMap(entry.map, brushesRef.current);
     setSelectedFile(entry.file);
     setFilePath(entry.file);
+    setRevision(entry.revision);
     setMap(cloned);
     setSavedSnapshot(JSON.stringify(cloned));
     setSelectedObjectIndex(null);
@@ -1179,6 +1316,7 @@ export function Editor() {
     masksRef.current = emptyTerrainMasks();
     setSelectedFile("");
     setFilePath(relFile);
+    setRevision(null);
     setMap(created);
     setSavedSnapshot("");
     setSelectedObjectIndex(null);
@@ -1200,6 +1338,24 @@ export function Editor() {
     setStatus(
       `Cleared ${filePath || map.id} — all tiles and objects removed (Undo to restore)`
     );
+  }
+
+  function applySavedMap(
+    file: string,
+    payload: Map,
+    newRevision: string | null
+  ) {
+    setMap(payload);
+    setFilePath(file);
+    setSelectedFile(file);
+    setSavedSnapshot(JSON.stringify(payload));
+    setRevision(newRevision);
+    clearDraft("editor", ACTIVE_GAME.id);
+    setStatus(`Saved ${file} — the game hot-reloads this map`);
+    void fetchMaps()
+      .then((entries) => setMaps(entries))
+      .catch((err: unknown) => console.error(err));
+    void refreshProblems();
   }
 
   async function saveMapTo(filePathInput: string): Promise<boolean> {
@@ -1247,19 +1403,229 @@ export function Editor() {
           `Map validation failed:\n${formatValidationIssues(errors)}`
         );
       }
-      await saveMap(file, payload);
-      setMap(payload);
-      setFilePath(file);
-      setSelectedFile(file);
-      setSavedSnapshot(JSON.stringify(payload));
-      setStatus(`Saved ${file} — the game hot-reloads this map`);
-      const entries = await fetchMaps();
-      setMaps(entries);
-      return true;
+      const existingEntry = maps.find((entry) => entry.file === file);
+      const expectedRevision =
+        file === filePath ? revision : existingEntry?.revision ?? null;
+      try {
+        const result = await saveMap(file, payload, expectedRevision);
+        applySavedMap(file, payload, result.revision);
+        return true;
+      } catch (err) {
+        if (err instanceof ApiError && err.isConflict) {
+          setSaveConflict({
+            file,
+            payload,
+            currentRevision: err.currentRevision,
+          });
+          setStatus("Save conflict — choose how to resolve");
+          return false;
+        }
+        throw err;
+      }
     } catch (err) {
       setStatus(`Save failed: ${err instanceof Error ? err.message : String(err)}`);
       return false;
     }
+  }
+
+  async function handleConflictOverwrite() {
+    const conflict = saveConflict;
+    if (!conflict) return;
+    try {
+      setStatus("Overwriting…");
+      const result = await saveMap(
+        conflict.file,
+        conflict.payload,
+        conflict.currentRevision
+      );
+      setSaveConflict(null);
+      applySavedMap(conflict.file, conflict.payload, result.revision);
+    } catch (err) {
+      if (err instanceof ApiError && err.isConflict) {
+        setSaveConflict({
+          ...conflict,
+          currentRevision: err.currentRevision,
+        });
+        setStatus("Save conflict again — choose how to resolve");
+      } else {
+        setSaveConflict(null);
+        setStatus(
+          `Save failed: ${err instanceof Error ? err.message : String(err)}`
+        );
+      }
+    }
+  }
+
+  async function handleConflictReload() {
+    const conflict = saveConflict;
+    if (!conflict) return;
+    setSaveConflict(null);
+    setStatus("Reloading…");
+    try {
+      const entries = await fetchMaps();
+      setMaps(entries);
+      const entry = entries.find((candidate) => candidate.file === conflict.file);
+      if (entry) {
+        loadMapEntry(entry);
+        clearDraft("editor", ACTIVE_GAME.id);
+        setStatus(`Reloaded ${entry.file} from disk`);
+      } else {
+        setStatus(`${conflict.file} no longer exists on disk`);
+      }
+      void refreshProblems();
+    } catch (err) {
+      setStatus(
+        `Reload failed: ${err instanceof Error ? err.message : String(err)}`
+      );
+    }
+  }
+
+  function handleBackupRestored() {
+    const file = filePath;
+    setBackupsOpen(false);
+    void (async () => {
+      try {
+        const entries = await fetchMaps();
+        setMaps(entries);
+        const entry = entries.find((candidate) => candidate.file === file);
+        if (!entry) {
+          setStatus(`Restored ${file}, but it was not found in maps`);
+          return;
+        }
+        loadMapEntry(entry);
+        clearDraft("editor", ACTIVE_GAME.id);
+        setStatus(`Restored backup for ${entry.file}`);
+        void refreshProblems();
+      } catch (err) {
+        setStatus(
+          `Reload failed: ${err instanceof Error ? err.message : String(err)}`
+        );
+      }
+    })();
+  }
+
+  function handleRecoveryRestore() {
+    if (!recoveryDraft) return;
+    const restored = cloneMap(recoveryDraft.data.map);
+    const matching = maps.find((entry) => entry.file === recoveryDraft.target);
+    clearMarquee();
+    masksRef.current =
+      recoveryDraft.data.masks ??
+      terrainMasksFromMap(restored, brushesRef.current);
+    if (matching) {
+      setSelectedFile(matching.file);
+      setFilePath(matching.file);
+      setRevision(matching.revision);
+      setSavedSnapshot(JSON.stringify(cloneMap(matching.map)));
+    } else {
+      setSelectedFile("");
+      setFilePath(
+        recoveryDraft.target.endsWith(".ts")
+          ? recoveryDraft.target
+          : `${recoveryDraft.target}.ts`
+      );
+      setRevision(null);
+      setSavedSnapshot("");
+    }
+    setMap(restored);
+    setSelectedObjectIndex(null);
+    resetHistory();
+    setRecoveryDraft(null);
+    setStatus(
+      `Restored autosaved map from ${formatDraftTime(recoveryDraft.savedAt)}`
+    );
+  }
+
+  function handleRecoveryDiscard() {
+    clearDraft("editor", ACTIVE_GAME.id);
+    setRecoveryDraft(null);
+    setStatus("Discarded autosaved map draft");
+  }
+
+  function mapEntryForIssue(issue: (typeof projectIssues)[number]) {
+    const level = levelFilePath(issue.file);
+    if (!level) return null;
+    return maps.find((entry) => entry.file === level) ?? null;
+  }
+
+  function handleProblemSelect(issue: (typeof projectIssues)[number]) {
+    const entry = mapEntryForIssue(issue);
+    if (!entry) return;
+    if (entry.file !== selectedFile && !handleSelectMap(entry.file)) return;
+    const index =
+      indexFromPath(issue.path, "layers\\.objects") ??
+      indexFromPath(issue.path, "objects");
+    if (
+      index !== null &&
+      index >= 0 &&
+      index < entry.map.layers.objects.length
+    ) {
+      setSelectedObjectIndex(index);
+    }
+  }
+
+  function problemLinks(
+    issue: (typeof projectIssues)[number]
+  ): ProblemLink[] {
+    const entry = mapEntryForIssue(issue);
+    const links: ProblemLink[] = [];
+    if (entry) {
+      links.push({
+        label:
+          entry.file === selectedFile ? "Select on map" : "Open map in editor",
+        onClick: () => handleProblemSelect(issue),
+      });
+    }
+    for (const link of genericProblemLinks(issue)) {
+      if (entry && link.label === "Open map") continue;
+      links.push(link);
+    }
+    return links;
+  }
+
+  function openPlaytestDialog() {
+    setPlaytestError("");
+    setPlaytestOpen(true);
+  }
+
+  function launchPlaytest() {
+    if (!map) return;
+    const quest = QUESTS.find((entry) => entry.id === playtestQuestId) ?? QUESTS[0];
+    if (playtestPreset !== "map-start" && !quest) {
+      setPlaytestError("No quests are available for that start state.");
+      return;
+    }
+    const terrain = terrainFromMasks(masksRef.current);
+    const payload: Map =
+      Object.keys(terrain).length > 0 ? { ...map, terrain } : map;
+    const presetLabels: Record<PlaytestPreset, string> = {
+      "map-start": "Map start",
+      "quest-offered": "Quest offered",
+      "quest-active": "Quest active",
+      "quest-ready": "Quest ready to turn in",
+      "quest-completed": "Quest completed",
+    };
+    const start = buildPlaytestSnapshot({
+      map: payload,
+      preset: playtestPreset,
+      quest,
+    });
+    const session = createPlaytestSession({
+      gameId: ACTIVE_GAME.id,
+      label: `${payload.id} · ${presetLabels[playtestPreset]}`,
+      maps: [
+        {
+          file: selectedFile || filePath || `${payload.id}.ts`,
+          map: payload,
+        },
+      ],
+      start,
+    });
+    const url = `/?playtest=${encodeURIComponent(session.id)}`;
+    const opened = window.open(url, "_blank");
+    if (!opened) window.location.href = url;
+    setPlaytestOpen(false);
+    setStatus(`Opened playtest at ${payload.id}`);
   }
 
   async function handleSave() {
@@ -4044,6 +4410,12 @@ export function Editor() {
             },
             { divider: true },
             {
+              label: "Recovery backups…",
+              disabled: !filePath,
+              onSelect: () => setBackupsOpen(true),
+            },
+            { divider: true },
+            {
               label: "Map properties…",
               disabled: !map,
               onSelect: () => {
@@ -4080,6 +4452,13 @@ export function Editor() {
           title="Clear all tiles, objects and collision"
         >
           Clear
+        </button>
+        <button
+          onClick={openPlaytestDialog}
+          disabled={!map}
+          title="Launch the game at this map with unsaved changes"
+        >
+          Play from here
         </button>
         <span className="editor-sep" />
         <label>
@@ -4741,6 +5120,130 @@ export function Editor() {
         </main>
         {renderSidebarPanel("right")}
       </div>
+      <ProblemsPanel
+        issues={projectIssues}
+        linksForIssue={problemLinks}
+        onSelectIssue={handleProblemSelect}
+        onRefresh={() => void refreshProblems()}
+        loading={problemsLoading}
+        title="Project problems"
+      />
+      {recoveryDraft && (
+        <Modal
+          title="Recover unsaved map?"
+          onClose={() => setRecoveryDraft(null)}
+          footer={
+            <>
+              <button
+                type="button"
+                className="ui-modal-btn"
+                onClick={handleRecoveryDiscard}
+              >
+                Discard draft
+              </button>
+              <button
+                type="button"
+                className="ui-modal-btn ui-modal-primary"
+                onClick={handleRecoveryRestore}
+              >
+                Restore draft
+              </button>
+            </>
+          }
+        >
+          <p className="ui-modal-note">
+            An autosaved draft for <strong>{recoveryDraft.label}</strong> from{" "}
+            <strong>{formatDraftTime(recoveryDraft.savedAt)}</strong> was found.
+          </p>
+          <p className="ui-modal-note">
+            Restore it to continue editing, or discard it and use the file on
+            disk.
+          </p>
+        </Modal>
+      )}
+      {saveConflict && (
+        <ConflictModal
+          fileLabel={`games/${ACTIVE_GAME.id}/levels/${saveConflict.file}`}
+          onReload={() => void handleConflictReload()}
+          onOverwrite={() => void handleConflictOverwrite()}
+          onCancel={() => {
+            setSaveConflict(null);
+            setStatus("Save conflict dismissed — nothing overwritten");
+          }}
+        />
+      )}
+      {backupsOpen && filePath && (
+        <BackupsModal
+          file={`games/${ACTIVE_GAME.id}/levels/${filePath}`}
+          fileLabel={`games/${ACTIVE_GAME.id}/levels/${filePath}`}
+          onClose={() => setBackupsOpen(false)}
+          onRestored={handleBackupRestored}
+        />
+      )}
+      {playtestOpen && map && (
+        <Modal
+          title="Play from here"
+          onClose={() => setPlaytestOpen(false)}
+          footer={
+            <>
+              <button
+                type="button"
+                className="ui-modal-btn"
+                onClick={() => setPlaytestOpen(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="ui-modal-btn ui-modal-primary"
+                onClick={launchPlaytest}
+              >
+                Launch playtest
+              </button>
+            </>
+          }
+        >
+          <p className="ui-modal-note">
+            Launches the game in a new tab starting on{" "}
+            <strong>{map.id}</strong> with this map's current unsaved state.
+          </p>
+          <label className="editor-field">
+            Start state
+            <select
+              value={playtestPreset}
+              onChange={(e) =>
+                setPlaytestPreset(e.target.value as PlaytestPreset)
+              }
+            >
+              <option value="map-start">Map start</option>
+              <option value="quest-offered">Quest offered</option>
+              <option value="quest-active">Quest active</option>
+              <option value="quest-ready">
+                Quest ready to turn in (objective items in inventory)
+              </option>
+              <option value="quest-completed">Quest completed</option>
+            </select>
+          </label>
+          {playtestPreset !== "map-start" && (
+            <label className="editor-field">
+              Quest
+              <select
+                value={playtestQuestId}
+                onChange={(e) => setPlaytestQuestId(e.target.value)}
+              >
+                {QUESTS.map((quest) => (
+                  <option key={quest.id} value={quest.id}>
+                    {quest.title || quest.id} ({quest.id})
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {playtestError && (
+            <div className="workflow-modal-error">{playtestError}</div>
+          )}
+        </Modal>
+      )}
     </div>
   );
 }

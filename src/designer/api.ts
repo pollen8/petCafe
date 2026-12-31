@@ -1,9 +1,12 @@
+import { readJsonResponse } from "../workflow/http";
+
 export type ArtEntry = {
   name: string;
   file: string;
   url: string;
   width: number;
   height: number;
+  revision: string;
 };
 
 export type Palette = {
@@ -12,28 +15,15 @@ export type Palette = {
   colors: string[];
 };
 
-async function readJson<T>(res: Response): Promise<T> {
-  const data: unknown = await res.json().catch(() => null);
-  if (!res.ok) {
-    const message =
-      data &&
-      typeof data === "object" &&
-      "error" in data &&
-      typeof data.error === "string"
-        ? data.error
-        : `Request failed (${res.status})`;
-    throw new Error(message);
-  }
-  return data as T;
-}
-
 export async function fetchArtList(): Promise<ArtEntry[]> {
   const res = await fetch("/api/designer/art", { cache: "no-store" });
-  const data = await readJson<{ items: ArtEntry[] }>(res);
+  const data = await readJsonResponse<{ items: ArtEntry[] }>(res);
   return data.items;
 }
 
-export async function fetchArtBlob(name: string): Promise<Blob> {
+export async function fetchArtBlob(
+  name: string
+): Promise<{ blob: Blob; revision: string | null }> {
   const res = await fetch(
     `/api/designer/art/${encodeURIComponent(name)}`,
     { cache: "no-store" }
@@ -49,19 +39,23 @@ export async function fetchArtBlob(name: string): Promise<Blob> {
         : `Failed to load ${name}.png`;
     throw new Error(message);
   }
-  return res.blob();
+  return {
+    blob: await res.blob(),
+    revision: res.headers.get("X-File-Revision"),
+  };
 }
 
 export async function saveArt(
   name: string,
-  imageDataUrl: string
+  imageDataUrl: string,
+  baseRevision: string | null
 ): Promise<ArtEntry> {
   const res = await fetch("/api/designer/art", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name, imageDataUrl }),
+    body: JSON.stringify({ name, imageDataUrl, baseRevision }),
   });
-  const data = await readJson<{ ok: true; item: ArtEntry }>(res);
+  const data = await readJsonResponse<{ ok: true; item: ArtEntry }>(res);
   return data.item;
 }
 
@@ -74,12 +68,12 @@ export async function saveTilesetTile(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ image, imageDataUrl }),
   });
-  await readJson<{ ok: true }>(res);
+  await readJsonResponse<{ ok: true }>(res);
 }
 
 export async function fetchPalettes(): Promise<Palette[]> {
   const res = await fetch("/api/designer/palettes", { cache: "no-store" });
-  const data = await readJson<{ palettes: Palette[] }>(res);
+  const data = await readJsonResponse<{ palettes: Palette[] }>(res);
   return data.palettes;
 }
 
@@ -92,7 +86,7 @@ export async function createPalette(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name, colors }),
   });
-  const data = await readJson<{ ok: true; palette: Palette }>(res);
+  const data = await readJsonResponse<{ ok: true; palette: Palette }>(res);
   return data.palette;
 }
 
@@ -108,7 +102,7 @@ export async function updatePalette(
       body: JSON.stringify(patch),
     }
   );
-  const data = await readJson<{ ok: true; palette: Palette }>(res);
+  const data = await readJsonResponse<{ ok: true; palette: Palette }>(res);
   return data.palette;
 }
 
@@ -117,5 +111,5 @@ export async function deletePalette(id: string): Promise<void> {
     `/api/designer/palettes/${encodeURIComponent(id)}`,
     { method: "DELETE" }
   );
-  await readJson<{ ok: true }>(res);
+  await readJsonResponse<{ ok: true }>(res);
 }

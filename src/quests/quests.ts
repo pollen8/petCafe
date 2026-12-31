@@ -1,5 +1,6 @@
 import { ACTIVE_GAME_DATA } from "virtual:active-game";
 import type { SchemaVersioned } from "../gameData/types";
+import { getActivePlaytestQuests } from "../workflow/playtest";
 
 export type QuestObjectiveDef = {
   id: string;
@@ -55,5 +56,7 @@ export type QuestProgress = {
   readyToTurnIn: boolean;
 };
 
-export const QUEST_DOCUMENT = ACTIVE_GAME_DATA.quests as QuestDocument;
+const playtestQuests = getActivePlaytestQuests();
+export const QUEST_DOCUMENT = (playtestQuests ??
+  ACTIVE_GAME_DATA.quests) as QuestDocument;
 export const QUESTS: QuestDef[] = QUEST_DOCUMENT.quests;

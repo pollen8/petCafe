@@ -6,6 +6,13 @@ import type { Map } from "./src/levels/types";
 import { serializeMap } from "./mapSerializer.ts";
 import { invalidateActiveGameModule } from "./gamesPlugin.ts";
 import {
+  FileConflictError,
+  fileRevision,
+  writeAtomicWithBackup,
+  writeFileAtomic,
+  writeRevisionedFile,
+} from "./editorFileStore.ts";
+import {
   formatErrors,
   getActiveGameId,
   getGameDir,
@@ -44,6 +51,7 @@ type MapFileEntry = {
   id: string;
   width: number;
   height: number;
+  revision: string | null;
   map: Map;
 };
 
@@ -96,7 +104,7 @@ export const GENERATED_TILESETS: TilesetDef[] = ${JSON.stringify(
     2
   )};
 `;
-  fs.writeFileSync(GENERATED_TILESETS_FILE, content, "utf-8");
+  writeFileAtomic(GENERATED_TILESETS_FILE, content);
 }
 
 function isValidTilesetSource(source: string): boolean {
@@ -252,7 +260,7 @@ export function mapEditorPlugin(): Plugin {
               sendJson(res, 400, { error: "Invalid tileset file path" });
               return;
             }
-            fs.writeFileSync(absImage, png);
+            writeAtomicWithBackup(absImage, png);
             const tileset: GeneratedTilesetEntry = {
               source,
               image: `/tiles/generated/${source}.png`,
@@ -276,13 +284,16 @@ export function mapEditorPlugin(): Plugin {
             const gameId = getActiveGameId();
             const entries: MapFileEntry[] = [];
             try {
+              const levelsDir = path.join(getGameDir(gameId), "levels");
               const maps = await loadGameMapsForApi(gameId);
               for (const { file, map } of maps) {
+                const absPath = path.resolve(levelsDir, file);
                 entries.push({
                   file,
                   id: map.id,
                   width: map.width,
                   height: map.height,
+                  revision: fileRevision(absPath),
                   map,
                 });
               }
@@ -301,8 +312,19 @@ export function mapEditorPlugin(): Plugin {
             const body = (await readJsonBody(req)) as {
               file?: unknown;
               map?: unknown;
+              baseRevision?: unknown;
             };
             const file = typeof body.file === "string" ? body.file : "";
+            let baseRevision: string | null = null;
+            if (typeof body.baseRevision === "string") {
+              baseRevision = body.baseRevision;
+            } else if (
+              body.baseRevision !== undefined &&
+              body.baseRevision !== null
+            ) {
+              sendJson(res, 400, { error: "Invalid baseRevision" });
+              return;
+            }
             if (!isValidMapFile(file)) {
               sendJson(res, 400, { error: "Invalid map file path" });
               return;
@@ -337,11 +359,32 @@ export function mapEditorPlugin(): Plugin {
               });
               return;
             }
-            fs.mkdirSync(path.dirname(absPath), { recursive: true });
-            fs.writeFileSync(absPath, serializeMap(body.map, file), "utf-8");
-            invalidateMap(server, absPath);
-            invalidateActiveGameModule(server);
-            sendJson(res, 200, { ok: true, file, gameId });
+            try {
+              const result = writeRevisionedFile(
+                absPath,
+                serializeMap(body.map, file),
+                baseRevision
+              );
+              invalidateMap(server, absPath);
+              invalidateActiveGameModule(server);
+              sendJson(res, 200, {
+                ok: true,
+                file,
+                gameId,
+                revision: result.revision,
+              });
+            } catch (err) {
+              if (err instanceof FileConflictError) {
+                sendJson(res, 409, {
+                  error:
+                    "Map file changed on disk since it was loaded. Reload it or confirm overwriting.",
+                  conflict: true,
+                  currentRevision: err.currentRevision,
+                });
+                return;
+              }
+              throw err;
+            }
             return;
           }
 

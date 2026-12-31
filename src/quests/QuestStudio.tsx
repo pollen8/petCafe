@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ACTIVE_GAME,
   ANIMATION_DATABASE,
@@ -23,6 +23,31 @@ import {
   validateProject,
 } from "../validation/projectValidator";
 import { fetchQuests, saveQuests } from "./api";
+import { ApiError } from "../workflow/http";
+import {
+  clearDraft,
+  formatDraftTime,
+  loadDraft,
+  saveDraft,
+  type DraftEnvelope,
+} from "../workflow/drafts";
+import { useUnsavedChangesWarning } from "../workflow/useUnsavedChangesWarning";
+import { ProblemsPanel } from "../workflow/ProblemsPanel";
+import { ConflictModal } from "../workflow/ConflictModal";
+import { BackupsModal } from "../workflow/BackupsModal";
+import {
+  designerLink,
+  editorLink,
+  genericProblemLinks,
+  indexFromPath,
+  questsLink,
+  type ProblemLink,
+} from "../workflow/links";
+import {
+  buildPlaytestSnapshot,
+  createPlaytestSession,
+  type PlaytestPreset,
+} from "../workflow/playtest";
 import type {
   QuestDef,
   QuestObjectiveDef,
@@ -118,6 +143,23 @@ function cleanQuest(quest: QuestDef): QuestDef {
   };
 }
 
+function cloneQuests(quests: QuestDef[]): QuestDef[] {
+  return JSON.parse(JSON.stringify(quests)) as QuestDef[];
+}
+
+type QuestHistorySnapshot = {
+  quests: QuestDef[];
+  selected: number | null;
+};
+
+const PLAYTEST_PRESET_LABELS: Record<PlaytestPreset, string> = {
+  "map-start": "Map start",
+  "quest-offered": "Quest offered",
+  "quest-active": "Quest active",
+  "quest-ready": "Quest ready to turn in (objective items in inventory)",
+  "quest-completed": "Quest completed",
+};
+
 function createQuest(quests: QuestDef[]): QuestDef {
   return {
     id: uniqueId(
@@ -159,6 +201,25 @@ export function QuestStudio() {
   const [maps, setMaps] = useState<MapFileEntry[]>([]);
   const [mapsLoading, setMapsLoading] = useState(true);
   const [mapsError, setMapsError] = useState("");
+  const [revision, setRevision] = useState<string | null>(null);
+  const [conflict, setConflict] = useState<{
+    cleaned: QuestDef[];
+    currentRevision: string | null;
+  } | null>(null);
+  const [backupsOpen, setBackupsOpen] = useState(false);
+  const [recoveryDraft, setRecoveryDraft] =
+    useState<DraftEnvelope<QuestDef[]> | null>(null);
+  const [playtestOpen, setPlaytestOpen] = useState(false);
+  const [playtestPreset, setPlaytestPreset] =
+    useState<PlaytestPreset>("quest-offered");
+  const [playtestError, setPlaytestError] = useState("");
+  const undoStackRef = useRef<QuestHistorySnapshot[]>([]);
+  const redoStackRef = useRef<QuestHistorySnapshot[]>([]);
+  const [, setHistoryVersion] = useState(0);
+  const questsRef = useRef<QuestDef[]>(quests);
+  questsRef.current = quests;
+  const selectedRef = useRef<number | null>(selected);
+  selectedRef.current = selected;
 
   const dirty = JSON.stringify(quests) !== JSON.stringify(savedQuests);
   const selectedQuest = selected !== null ? quests[selected] ?? null : null;
@@ -169,11 +230,40 @@ export function QuestStudio() {
   useEffect(() => {
     let cancelled = false;
     fetchQuests()
-      .then((list) => {
+      .then(({ quests: list, revision: loadedRevision }) => {
         if (cancelled) return;
         setQuests(list);
         setSavedQuests(list);
-        setSelected(list.length > 0 ? 0 : null);
+        setRevision(loadedRevision);
+        const params = new URLSearchParams(window.location.search);
+        const questParam = params.get("quest");
+        const indexParam = params.get("questIndex");
+        const itemParam = params.get("item");
+        let nextSelected = list.length > 0 ? 0 : null;
+        if (questParam) {
+          const match = list.findIndex((quest) => quest.id === questParam);
+          if (match >= 0) nextSelected = match;
+        }
+        if (indexParam !== null) {
+          const index = Number(indexParam);
+          if (
+            Number.isInteger(index) &&
+            index >= 0 &&
+            index < list.length
+          ) {
+            nextSelected = index;
+          }
+        }
+        setSelected(nextSelected);
+        if (itemParam) setSearch(itemParam);
+        const draft = loadDraft<QuestDef[]>("quests", ACTIVE_GAME.id);
+        if (draft) {
+          if (JSON.stringify(draft.data) !== JSON.stringify(list)) {
+            setRecoveryDraft(draft);
+          } else {
+            clearDraft("quests", ACTIVE_GAME.id);
+          }
+        }
       })
       .catch((err: unknown) => {
         if (cancelled) return;
@@ -227,15 +317,44 @@ export function QuestStudio() {
     setGiverLevelId(match?.id ?? firstWithNpc?.id ?? maps[0]?.id ?? "");
   }, [giverPickerOpen, giverLevelId, maps, selectedQuest]);
 
+  useUnsavedChangesWarning(dirty);
+
   useEffect(() => {
-    if (!dirty) return;
-    function handleBeforeUnload(event: BeforeUnloadEvent) {
-      event.preventDefault();
-      event.returnValue = "";
+    if (!dirty || loading || recoveryDraft) return;
+    const timeout = window.setTimeout(() => {
+      saveDraft("quests", ACTIVE_GAME.id, {
+        target: "quests.json",
+        label: "quests.json",
+        savedAt: Date.now(),
+        data: questsRef.current,
+      });
+    }, 600);
+    return () => window.clearTimeout(timeout);
+  }, [quests, dirty, loading, recoveryDraft]);
+
+  useEffect(() => {
+    if (!dirty || loading || recoveryDraft) return;
+    const flushDraft = () => {
+      saveDraft("quests", ACTIVE_GAME.id, {
+        target: "quests.json",
+        label: "quests.json",
+        savedAt: Date.now(),
+        data: questsRef.current,
+      });
+    };
+    window.addEventListener("pagehide", flushDraft);
+    window.addEventListener("beforeunload", flushDraft);
+    return () => {
+      window.removeEventListener("pagehide", flushDraft);
+      window.removeEventListener("beforeunload", flushDraft);
+    };
+  }, [dirty, loading, recoveryDraft]);
+
+  useEffect(() => {
+    if (!dirty && !loading && !recoveryDraft) {
+      clearDraft("quests", ACTIVE_GAME.id);
     }
-    window.addEventListener("beforeunload", handleBeforeUnload);
-    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, [dirty]);
+  }, [dirty, loading, recoveryDraft]);
 
   const filtered = quests
     .map((quest, index) => ({ quest, index }))
@@ -256,15 +375,114 @@ export function QuestStudio() {
       ].some((value) => value.toLowerCase().includes(query));
     });
 
-  function updateSelectedQuest(patch: Partial<QuestDef>) {
-    if (selected === null) return;
-    setQuests((prev) =>
-      prev.map((quest, index) =>
-        index === selected ? { ...quest, ...patch } : quest
-      )
-    );
+  const lastHistoryKeyRef = useRef<string | null>(null);
+  const lastHistoryTimeRef = useRef(0);
+
+  function captureHistory(): QuestHistorySnapshot {
+    return {
+      quests: cloneQuests(questsRef.current),
+      selected: selectedRef.current,
+    };
+  }
+
+  function pushHistory(key?: string) {
+    const now = Date.now();
+    if (
+      key &&
+      key === lastHistoryKeyRef.current &&
+      now - lastHistoryTimeRef.current < 600
+    ) {
+      lastHistoryTimeRef.current = now;
+      return;
+    }
+    undoStackRef.current.push(captureHistory());
+    if (undoStackRef.current.length > 100) undoStackRef.current.shift();
+    redoStackRef.current = [];
+    lastHistoryKeyRef.current = key ?? null;
+    lastHistoryTimeRef.current = now;
+    setHistoryVersion((value) => value + 1);
+  }
+
+  function applyHistorySnapshot(snapshot: QuestHistorySnapshot) {
+    setQuests(cloneQuests(snapshot.quests));
+    setSelected(snapshot.selected);
     setStatus("");
     setError("");
+    lastHistoryKeyRef.current = null;
+    setHistoryVersion((value) => value + 1);
+  }
+
+  function commitQuests(
+    next: QuestDef[],
+    nextSelected?: number | null,
+    historyKey?: string
+  ) {
+    pushHistory(historyKey);
+    setQuests(next);
+    if (nextSelected !== undefined) setSelected(nextSelected);
+    setStatus("");
+    setError("");
+  }
+
+  function undo() {
+    const previous = undoStackRef.current.pop();
+    if (!previous) return;
+    redoStackRef.current.push(captureHistory());
+    applyHistorySnapshot(previous);
+    setStatus("Undo");
+  }
+
+  function redo() {
+    const next = redoStackRef.current.pop();
+    if (!next) return;
+    undoStackRef.current.push(captureHistory());
+    applyHistorySnapshot(next);
+    setStatus("Redo");
+  }
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (!(event.metaKey || event.ctrlKey)) return;
+      const key = event.key.toLowerCase();
+      if (key === "z") {
+        event.preventDefault();
+        if (event.shiftKey) redo();
+        else undo();
+      } else if (key === "y") {
+        event.preventDefault();
+        redo();
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+    // undo/redo use refs and stable setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function updateSelectedQuest(patch: Partial<QuestDef>, historyKey?: string) {
+    const index = selectedRef.current;
+    if (index === null) return;
+    const keys = Object.keys(patch) as (keyof QuestDef)[];
+    const singleStringField =
+      keys.length === 1 && typeof patch[keys[0]] === "string" ? keys[0] : null;
+    const key = historyKey ?? singleStringField ?? undefined;
+    commitQuests(
+      questsRef.current.map((quest, i) =>
+        i === index ? { ...quest, ...patch } : quest
+      ),
+      undefined,
+      key
+    );
   }
 
   function updateObjective(
@@ -281,11 +499,8 @@ export function QuestStudio() {
 
   function handleNewQuest() {
     const quest = createQuest(quests);
-    setQuests([...quests, quest]);
-    setSelected(quests.length);
+    commitQuests([...quests, quest], quests.length, "new-quest");
     setSearch("");
-    setStatus("");
-    setError("");
   }
 
   function handleDuplicateQuest() {
@@ -307,10 +522,7 @@ export function QuestStudio() {
     };
     const next = [...quests];
     next.splice(selected + 1, 0, copy);
-    setQuests(next);
-    setSelected(selected + 1);
-    setStatus("");
-    setError("");
+    commitQuests(next, selected + 1, "duplicate-quest");
   }
 
   function handleDeleteQuest() {
@@ -318,13 +530,9 @@ export function QuestStudio() {
     const name = selectedQuest.title || selectedQuest.id || "this quest";
     if (!window.confirm(`Delete quest "${name}"?`)) return;
     const next = quests.filter((_, index) => index !== selected);
-    setQuests(next);
-    setSelected((prev) => {
-      if (next.length === 0) return null;
-      return Math.min(prev ?? 0, next.length - 1);
-    });
-    setStatus("");
-    setError("");
+    const nextSelected =
+      next.length === 0 ? null : Math.min(selected, next.length - 1);
+    commitQuests(next, nextSelected, "delete-quest");
   }
 
   function handleMoveQuest(delta: number) {
@@ -334,10 +542,7 @@ export function QuestStudio() {
     const next = [...quests];
     const [moved] = next.splice(selected, 1);
     next.splice(target, 0, moved);
-    setQuests(next);
-    setSelected(target);
-    setStatus("");
-    setError("");
+    commitQuests(next, target, "move-quest");
   }
 
   function handleAddObjective() {
@@ -490,13 +695,14 @@ export function QuestStudio() {
   }
 
   function handleRevert() {
-    setQuests(savedQuests);
-    setSelected((prev) => {
-      if (savedQuests.length === 0) return null;
-      return Math.min(prev ?? 0, savedQuests.length - 1);
-    });
+    const next = cloneQuests(savedQuests);
+    const nextSelected =
+      savedQuests.length === 0
+        ? null
+        : Math.min(selected ?? 0, savedQuests.length - 1);
+    commitQuests(next, nextSelected, "revert");
+    clearDraft("quests", ACTIVE_GAME.id);
     setStatus("Reverted changes");
-    setError("");
   }
 
   async function handleSave() {
@@ -525,17 +731,232 @@ export function QuestStudio() {
     setSaving(true);
     setError("");
     try {
-      const saved = await saveQuests(cleaned);
-      setQuests(saved);
-      setSavedQuests(saved);
+      const saved = await saveQuests(cleaned, revision);
+      setQuests(saved.quests);
+      setSavedQuests(saved.quests);
+      setRevision(saved.revision);
+      setSelected((prev) => {
+        if (saved.quests.length === 0) return null;
+        return Math.min(prev ?? 0, saved.quests.length - 1);
+      });
+      clearDraft("quests", ACTIVE_GAME.id);
       setStatus(
-        `Saved ${saved.length} quest${saved.length === 1 ? "" : "s"}`
+        `Saved ${saved.quests.length} quest${
+          saved.quests.length === 1 ? "" : "s"
+        }`
       );
     } catch (err: unknown) {
+      if (err instanceof ApiError && err.isConflict) {
+        setConflict({ cleaned, currentRevision: err.currentRevision });
+        setStatus("Save conflict — choose how to resolve");
+      } else {
+        setError(err instanceof Error ? err.message : "Save failed");
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function reloadQuestsFromServer(message: string) {
+    setSaving(true);
+    setError("");
+    try {
+      const data = await fetchQuests();
+      setQuests(data.quests);
+      setSavedQuests(data.quests);
+      setRevision(data.revision);
+      clearDraft("quests", ACTIVE_GAME.id);
+      setSelected((prev) => {
+        if (data.quests.length === 0) return null;
+        return Math.min(prev ?? 0, data.quests.length - 1);
+      });
+      undoStackRef.current = [];
+      redoStackRef.current = [];
+      setHistoryVersion((value) => value + 1);
+      setStatus(message);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Reload failed");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleConflictReload() {
+    setConflict(null);
+    await reloadQuestsFromServer("Reloaded latest quests from disk");
+  }
+
+  async function handleConflictOverwrite() {
+    if (!conflict) return;
+    setSaving(true);
+    setError("");
+    try {
+      const saved = await saveQuests(conflict.cleaned, conflict.currentRevision);
+      setQuests(saved.quests);
+      setSavedQuests(saved.quests);
+      setRevision(saved.revision);
+      clearDraft("quests", ACTIVE_GAME.id);
+      setSelected((prev) => {
+        if (saved.quests.length === 0) return null;
+        return Math.min(prev ?? 0, saved.quests.length - 1);
+      });
+      setConflict(null);
+      setStatus(
+        `Saved ${saved.quests.length} quest${
+          saved.quests.length === 1 ? "" : "s"
+        }`
+      );
+    } catch (err: unknown) {
+      setConflict(null);
       setError(err instanceof Error ? err.message : "Save failed");
     } finally {
       setSaving(false);
     }
+  }
+
+  function handleRecoveryRestore() {
+    if (!recoveryDraft) return;
+    const restored = cloneQuests(recoveryDraft.data);
+    setQuests(restored);
+    setSelected(restored.length > 0 ? 0 : null);
+    setRecoveryDraft(null);
+    setStatus(
+      `Restored autosaved draft from ${formatDraftTime(
+        recoveryDraft.savedAt
+      )}`
+    );
+    setError("");
+  }
+
+  function handleRecoveryDiscard() {
+    clearDraft("quests", ACTIVE_GAME.id);
+    setRecoveryDraft(null);
+    setStatus("Discarded autosaved draft");
+  }
+
+  function handleBackupRestored() {
+    setBackupsOpen(false);
+    void reloadQuestsFromServer("Restored quest backup");
+  }
+
+  const liveIssues = useMemo(
+    () =>
+      validateProject({
+        items: ITEM_DATABASE,
+        npcs: NPC_DATABASE,
+        dialogues: DIALOGUE_DATABASE,
+        animations: ANIMATION_DATABASE,
+        audio: AUDIO_DATABASE,
+        quests: { schemaVersion: 1, quests },
+        maps: maps.map((entry) => ({ file: entry.file, map: entry.map })),
+        assets: { manifest: ASSET_MANIFEST },
+      }),
+    [quests, maps]
+  );
+
+  function questIndexFromIssue(issue: (typeof liveIssues)[number]) {
+    const index = indexFromPath(issue.path, "quests");
+    if (index !== null && index >= 0 && index < quests.length) return index;
+    return null;
+  }
+
+  function handleProblemSelect(issue: (typeof liveIssues)[number]) {
+    const index = questIndexFromIssue(issue);
+    if (index !== null) setSelected(index);
+  }
+
+  function problemLinks(issue: (typeof liveIssues)[number]): ProblemLink[] {
+    const links: ProblemLink[] = [];
+    const index = questIndexFromIssue(issue);
+    if (index !== null) {
+      links.push({
+        label: "Select quest",
+        onClick: () => setSelected(index),
+      });
+    }
+    const quest = index !== null ? quests[index] : selectedQuest;
+    if (quest) {
+      const level = maps.find((entry) => entry.id === quest.giverMap);
+      if (level) {
+        const href = editorLink(
+          `games/${ACTIVE_GAME.id}/levels/${level.file}`,
+          { objectId: quest.giverObjectId, mapId: quest.giverMap }
+        );
+        if (href) {
+          links.push({ label: "Open giver on map", href });
+        }
+      }
+      const itemId =
+        quest.objectives.flatMap((objective) => objective.itemIds)[0] ??
+        quest.reward?.itemId;
+      if (itemId) {
+        links.push({
+          label: `Search item ${itemId}`,
+          onClick: () => setSearch(itemId),
+        });
+      }
+    }
+    const artMatch = /art "([^"]+)"/.exec(issue.message);
+    if (artMatch) {
+      links.push({
+        label: `Open ${artMatch[1]} in Designer`,
+        href: designerLink({ art: artMatch[1] }),
+      });
+    }
+    if (index !== null && quest) {
+      links.push({
+        label: "Open quest",
+        href: questsLink({
+          questId: quest.id,
+          questIndex: index,
+        }),
+      });
+    }
+    for (const link of genericProblemLinks(issue)) {
+      if (link.label === "Open Quest Studio") continue;
+      if (links.some((existing) => existing.label === link.label)) continue;
+      links.push(link);
+    }
+    return links;
+  }
+
+  function openPlaytestDialog() {
+    setPlaytestError("");
+    setPlaytestOpen(true);
+  }
+
+  function launchPlaytest() {
+    const quest = selectedQuest;
+    if (!quest) {
+      setPlaytestError("Select a quest to playtest.");
+      return;
+    }
+    const mapEntry =
+      maps.find((entry) => entry.id === quest.giverMap) ??
+      maps.find((entry) => entry.id === ACTIVE_GAME.entryMapId) ??
+      maps[0];
+    if (!mapEntry) {
+      setPlaytestError("No map is available to playtest this quest.");
+      return;
+    }
+    const cleanedQuests = quests.map(cleanQuest);
+    const start = buildPlaytestSnapshot({
+      map: mapEntry.map,
+      preset: playtestPreset,
+      quest,
+    });
+    const session = createPlaytestSession({
+      gameId: ACTIVE_GAME.id,
+      label: `${quest.title || quest.id} · ${PLAYTEST_PRESET_LABELS[playtestPreset]}`,
+      maps: [],
+      quests: { schemaVersion: 1, quests: cleanedQuests },
+      start,
+    });
+    const url = `/?playtest=${encodeURIComponent(session.id)}`;
+    const opened = window.open(url, "_blank");
+    if (!opened) window.location.href = url;
+    setPlaytestOpen(false);
+    setStatus(`Opened playtest for ${quest.title || quest.id}`);
   }
 
   return (
@@ -561,6 +982,34 @@ export function QuestStudio() {
           title="Discard unsaved changes"
         >
           Revert
+        </button>
+        <button
+          onClick={undo}
+          disabled={loading || undoStackRef.current.length === 0}
+          title="Undo (Ctrl/Cmd+Z)"
+        >
+          Undo
+        </button>
+        <button
+          onClick={redo}
+          disabled={loading || redoStackRef.current.length === 0}
+          title="Redo (Ctrl/Cmd+Shift+Z)"
+        >
+          Redo
+        </button>
+        <button
+          onClick={() => setBackupsOpen(true)}
+          disabled={loading || saving}
+          title="Restore a recovery backup"
+        >
+          Backups
+        </button>
+        <button
+          onClick={openPlaytestDialog}
+          disabled={loading || !selectedQuest}
+          title="Launch the game with current quest state"
+        >
+          Play from here
         </button>
         <span className="quests-status">
           {loading
@@ -954,6 +1403,13 @@ export function QuestStudio() {
           )}
         </main>
       </div>
+      <ProblemsPanel
+        issues={liveIssues}
+        linksForIssue={problemLinks}
+        onSelectIssue={handleProblemSelect}
+        loading={loading}
+        title="Quest problems"
+      />
       {giverPickerOpen && (
         <Modal
           title="Choose quest giver"
@@ -1164,6 +1620,118 @@ export function QuestStudio() {
                 );
               })}
             </div>
+          )}
+        </Modal>
+      )}
+      {recoveryDraft && (
+        <Modal
+          title="Recover unsaved quests?"
+          onClose={() => setRecoveryDraft(null)}
+          footer={
+            <>
+              <button
+                type="button"
+                className="ui-modal-btn"
+                onClick={handleRecoveryDiscard}
+              >
+                Discard draft
+              </button>
+              <button
+                type="button"
+                className="ui-modal-btn ui-modal-primary"
+                onClick={handleRecoveryRestore}
+              >
+                Restore draft
+              </button>
+            </>
+          }
+        >
+          <p className="ui-modal-note">
+            An autosaved draft from{" "}
+            <strong>{formatDraftTime(recoveryDraft.savedAt)}</strong> was found
+            that differs from the quests on disk.
+          </p>
+          <p className="ui-modal-note">
+            Restore it to continue where you left off, or discard it and load
+            the disk version.
+          </p>
+        </Modal>
+      )}
+      {conflict && (
+        <ConflictModal
+          fileLabel={`games/${ACTIVE_GAME.id}/data/quests.json`}
+          busy={saving}
+          onReload={() => void handleConflictReload()}
+          onOverwrite={() => void handleConflictOverwrite()}
+          onCancel={() => {
+            setConflict(null);
+            setStatus("Save conflict dismissed — nothing overwritten");
+          }}
+        />
+      )}
+      {backupsOpen && (
+        <BackupsModal
+          file={`games/${ACTIVE_GAME.id}/data/quests.json`}
+          fileLabel={`games/${ACTIVE_GAME.id}/data/quests.json`}
+          onClose={() => setBackupsOpen(false)}
+          onRestored={handleBackupRestored}
+        />
+      )}
+      {playtestOpen && (
+        <Modal
+          title="Play from here"
+          onClose={() => setPlaytestOpen(false)}
+          footer={
+            <>
+              <button
+                type="button"
+                className="ui-modal-btn"
+                onClick={() => setPlaytestOpen(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="ui-modal-btn ui-modal-primary"
+                onClick={launchPlaytest}
+              >
+                Launch playtest
+              </button>
+            </>
+          }
+        >
+          <p className="ui-modal-note">
+            Launches the game in a new tab with your current unsaved quest
+            edits and the selected start state.
+          </p>
+          <p className="ui-modal-note">
+            Quest: <strong>{selectedQuest?.title || selectedQuest?.id}</strong>{" "}
+            · Map:{" "}
+            <strong>
+              {selectedQuest?.giverMap ||
+                ACTIVE_GAME.entryMapId ||
+                "first map"}
+            </strong>
+          </p>
+          <label className="quests-field">
+            Start state
+            <select
+              value={playtestPreset}
+              onChange={(e) =>
+                setPlaytestPreset(e.target.value as PlaytestPreset)
+              }
+            >
+              {(
+                Object.keys(PLAYTEST_PRESET_LABELS) as PlaytestPreset[]
+              ).map((preset) => (
+                <option key={preset} value={preset}>
+                  {PLAYTEST_PRESET_LABELS[preset]}
+                </option>
+              ))}
+            </select>
+          </label>
+          {playtestError && (
+            <div className="workflow-modal-error">{playtestError}</div>
           )}
         </Modal>
       )}

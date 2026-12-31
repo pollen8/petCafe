@@ -1,8 +1,12 @@
-import fs from "node:fs";
 import path from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin, ViteDevServer } from "vite";
 import { invalidateActiveGameModule } from "./gamesPlugin.ts";
+import {
+  FileConflictError,
+  fileRevision,
+  writeRevisionedFile,
+} from "./editorFileStore.ts";
 import {
   formatErrors,
   getActiveGameId,
@@ -316,11 +320,18 @@ function readDocument(gameId: string): QuestDocument {
   };
 }
 
-function writeQuests(gameId: string, quests: QuestDef[]) {
+function writeQuests(
+  gameId: string,
+  quests: QuestDef[],
+  baseRevision: string | null | undefined
+) {
   const file = questsFilePath(gameId);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
   const doc: QuestDocument = { schemaVersion: SCHEMA_VERSION, quests };
-  fs.writeFileSync(file, JSON.stringify(doc, null, 2) + "\n", "utf-8");
+  return writeRevisionedFile(
+    file,
+    JSON.stringify(doc, null, 2) + "\n",
+    baseRevision
+  );
 }
 
 function invalidateFile(server: ViteDevServer, absPath: string) {
@@ -352,11 +363,28 @@ export function questsPlugin(): Plugin {
         try {
           const gameId = getActiveGameId();
           if (req.method === "GET") {
-            sendJson(res, 200, { ...readDocument(gameId), gameId });
+            sendJson(res, 200, {
+              ...readDocument(gameId),
+              gameId,
+              revision: fileRevision(questsFilePath(gameId)),
+            });
             return;
           }
           if (req.method === "PUT" || req.method === "POST") {
-            const body = (await readJsonBody(req)) as { quests?: unknown };
+            const body = (await readJsonBody(req)) as {
+              quests?: unknown;
+              baseRevision?: unknown;
+            };
+            let baseRevision: string | null = null;
+            if (typeof body.baseRevision === "string") {
+              baseRevision = body.baseRevision;
+            } else if (
+              body.baseRevision !== undefined &&
+              body.baseRevision !== null
+            ) {
+              sendJson(res, 400, { error: "Invalid baseRevision" });
+              return;
+            }
             const result = normalizeQuests(
               body && typeof body === "object"
                 ? (body as { quests?: unknown }).quests
@@ -383,15 +411,29 @@ export function questsPlugin(): Plugin {
               });
               return;
             }
-            writeQuests(gameId, result.quests);
-            invalidateFile(server, questsFilePath(gameId));
-            invalidateFile(server, QUESTS_MODULE);
-            invalidateActiveGameModule(server);
-            sendJson(res, 200, {
-              ok: true,
-              schemaVersion: SCHEMA_VERSION,
-              quests: result.quests,
-            });
+            try {
+              const saved = writeQuests(gameId, result.quests, baseRevision);
+              invalidateFile(server, questsFilePath(gameId));
+              invalidateFile(server, QUESTS_MODULE);
+              invalidateActiveGameModule(server);
+              sendJson(res, 200, {
+                ok: true,
+                schemaVersion: SCHEMA_VERSION,
+                quests: result.quests,
+                revision: saved.revision,
+              });
+            } catch (err) {
+              if (err instanceof FileConflictError) {
+                sendJson(res, 409, {
+                  error:
+                    "Quest file changed on disk since it was loaded. Reload it or confirm overwriting.",
+                  conflict: true,
+                  currentRevision: err.currentRevision,
+                });
+                return;
+              }
+              throw err;
+            }
             return;
           }
           sendJson(res, 405, { error: "Method not allowed" });

@@ -68,7 +68,7 @@ Working roadmap derived from comparing PetCafe with open-source and commercial 2
 - **First slice:** unit tests for quest turn-in/inventory + a content lint script.
 - **Done when:** the pre-commit hook runs tests, typecheck, and content lint, and regressions in quest or save logic fail the hook/build.
 
-- [ ] 5. Editor workflow parity
+- [x] 5. Editor workflow parity
 **Impact:** High · **Complexity:** M
 
 - Add undo/redo to Quest Studio.

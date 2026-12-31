@@ -19,6 +19,7 @@ import {
   type AssetLoadFailure,
   type PreloadProgress,
 } from "./assets/runtime";
+import { getActivePlaytestSession } from "./workflow/playtest";
 
 const baseWidth = 300;
 const baseHeight = 180;
@@ -56,6 +57,7 @@ const AUTOSAVE_EVENTS: EventName[] = [
 
 const Game = () => {
   const ref = useRef<HTMLCanvasElement>(null);
+  const [playtest] = useState(() => getActivePlaytestSession());
   const [menuOpen, setMenuOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadingStage, setLoadingStage] = useState<"assets" | "restore">(
@@ -127,9 +129,11 @@ const Game = () => {
     const pendingTimeouts = new Set<number>();
 
     const restoreAutosave = async () => {
-      const autosave = loadAutosave(ACTIVE_GAME.id);
+      const autosave = playtest ? null : loadAutosave(ACTIVE_GAME.id);
       try {
-        if (autosave) {
+        if (playtest) {
+          await mainScene.loadGameState(playtest.start);
+        } else if (autosave) {
           await mainScene.loadGameState(autosave.snapshot);
         } else {
           mainScene.startNewGame();
@@ -149,13 +153,13 @@ const Game = () => {
     };
 
     const autosaveNow = () => {
-      if (cancelled || !readyForAutosave) return;
+      if (cancelled || !readyForAutosave || playtest) return;
       const snapshot = mainScene.captureGameState();
       if (snapshot) saveAutosave(snapshot, ACTIVE_GAME.id);
     };
 
     const scheduleAutosave = () => {
-      if (cancelled || !readyForAutosave) return;
+      if (cancelled || !readyForAutosave || playtest) return;
       const timeout = window.setTimeout(() => {
         pendingTimeouts.delete(timeout);
         autosaveNow();
@@ -206,17 +210,17 @@ const Game = () => {
       window.removeEventListener("resize", resize);
       loop.stop?.();
     };
-  }, []);
+  }, [playtest]);
 
   const handleLoadSnapshot = async (snapshot: GameSnapshot) => {
     await mainScene.loadGameState(snapshot);
-    saveAutosave(snapshot, ACTIVE_GAME.id);
+    if (!playtest) saveAutosave(snapshot, ACTIVE_GAME.id);
   };
 
   const handleNewGame = async () => {
     mainScene.startNewGame();
     const snapshot = mainScene.captureGameState();
-    if (snapshot) saveAutosave(snapshot, ACTIVE_GAME.id);
+    if (snapshot && !playtest) saveAutosave(snapshot, ACTIVE_GAME.id);
   };
 
   const preloadPercent =
@@ -303,6 +307,32 @@ const Game = () => {
               : ""}{" "}
             — visible placeholders are shown where needed.
           </span>
+        </div>
+      )}
+      {playtest && (
+        <div
+          role="status"
+          style={{
+            position: "fixed",
+            right: 10,
+            bottom: 10,
+            zIndex: 20,
+            background: "rgba(24, 27, 34, 0.92)",
+            border: "1px solid #f0a04b",
+            color: "#ffe3c2",
+            borderRadius: 5,
+            padding: "5px 9px",
+            fontFamily: "ui-sans-serif, system-ui, sans-serif",
+            fontSize: 12,
+            display: "flex",
+            gap: 8,
+            alignItems: "center",
+          }}
+        >
+          <span>Playtest · {playtest.label}</span>
+          <a href="/editor" style={{ color: "#ffd18a" }}>
+            Back to editor
+          </a>
         </div>
       )}
       <GameMenu

@@ -19,6 +19,20 @@ import { FileMenu } from "../ui/FileMenu";
 import { Modal } from "../ui/Modal";
 import { TILESETS, type TilesetDef } from "../levels/catalog";
 import { ACTIVE_GAME } from "../gameData";
+import { ApiError } from "../workflow/http";
+import {
+  clearDraft,
+  formatDraftTime,
+  loadDraft,
+  saveDraft,
+  type DraftEnvelope,
+} from "../workflow/drafts";
+import { useUnsavedChangesWarning } from "../workflow/useUnsavedChangesWarning";
+import { useProjectProblems } from "../workflow/useProjectProblems";
+import { ProblemsPanel } from "../workflow/ProblemsPanel";
+import { ConflictModal } from "../workflow/ConflictModal";
+import { BackupsModal } from "../workflow/BackupsModal";
+import { genericProblemLinks, type ProblemLink } from "../workflow/links";
 
 type Tool =
   | "brush"
@@ -76,6 +90,14 @@ type MarqueeContentPixel = {
 type FloatingSelection = MarqueeMask & {
   base: Pixels;
   content: MarqueeContentPixel[];
+};
+type DesignerDraft = {
+  width: number;
+  height: number;
+  pixels: Pixels;
+  artName: string;
+  loadName: string;
+  tileEdit: TileEditTarget | null;
 };
 type MarqueeDrag =
   | {
@@ -620,6 +642,20 @@ export function Designer() {
     null
   );
   const [, setHistoryVersion] = useState(0);
+  const [revision, setRevision] = useState<string | null>(null);
+  const [recoveryDraft, setRecoveryDraft] =
+    useState<DraftEnvelope<DesignerDraft> | null>(null);
+  const [saveConflict, setSaveConflict] = useState<{
+    name: string;
+    dataUrl: string;
+    currentRevision: string | null;
+  } | null>(null);
+  const [backupsOpen, setBackupsOpen] = useState(false);
+  const {
+    issues: projectIssues,
+    loading: problemsLoading,
+    refresh: refreshProblems,
+  } = useProjectProblems();
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const pixelsRef = useRef<Pixels>(pixels);
@@ -633,6 +669,72 @@ export function Designer() {
 
   const activePalette =
     palettes.find((p) => p.id === activePaletteId) ?? palettes[0] ?? null;
+
+  useUnsavedChangesWarning(dirty);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const artParam = params.get("art");
+    if (artParam) void handleLoadArt(artParam);
+    const draft = loadDraft<DesignerDraft>("designer", ACTIVE_GAME.id);
+    if (
+      draft &&
+      draft.data &&
+      Array.isArray(draft.data.pixels) &&
+      typeof draft.data.width === "number" &&
+      typeof draft.data.height === "number"
+    ) {
+      setRecoveryDraft(draft);
+    }
+    // Run once on mount to honour deep links and recover local drafts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!dirty || recoveryDraft) return;
+    const target = tileEdit
+      ? `${tileEdit.source}#${tileEdit.index}`
+      : `${artName}.png`;
+    const timeout = window.setTimeout(() => {
+      saveDraft<DesignerDraft>("designer", ACTIVE_GAME.id, {
+        target,
+        label: target,
+        savedAt: Date.now(),
+        data: { width, height, pixels, artName, loadName, tileEdit },
+      });
+    }, 600);
+    return () => window.clearTimeout(timeout);
+  }, [
+    dirty,
+    pixels,
+    width,
+    height,
+    artName,
+    loadName,
+    tileEdit,
+    recoveryDraft,
+  ]);
+
+  useEffect(() => {
+    if (!dirty || recoveryDraft) return;
+    const target = tileEdit
+      ? `${tileEdit.source}#${tileEdit.index}`
+      : `${artName}.png`;
+    const flushDraft = () => {
+      saveDraft<DesignerDraft>("designer", ACTIVE_GAME.id, {
+        target,
+        label: target,
+        savedAt: Date.now(),
+        data: { width, height, pixels, artName, loadName, tileEdit },
+      });
+    };
+    window.addEventListener("pagehide", flushDraft);
+    window.addEventListener("beforeunload", flushDraft);
+    return () => {
+      window.removeEventListener("pagehide", flushDraft);
+      window.removeEventListener("beforeunload", flushDraft);
+    };
+  }, [dirty, pixels, width, height, artName, loadName, tileEdit, recoveryDraft]);
 
   useEffect(() => {
     renderArtCanvas(
@@ -1288,7 +1390,9 @@ export function Designer() {
     setNewHeight(h);
     setArtName("untitled");
     setLoadName("");
+    setRevision(null);
     setDirty(false);
+    clearDraft("designer", ACTIVE_GAME.id);
     if (tileEdit) {
       setTileEdit(null);
       if (window.location.search) {
@@ -1298,6 +1402,28 @@ export function Designer() {
     resetHistory();
     setStatus(`New ${w}×${h} canvas`);
     return true;
+  }
+
+  async function applySavedArt(item: ArtEntry) {
+    setArtName(item.name);
+    setRevision(item.revision);
+    setDirty(false);
+    setLoadName(item.name);
+    clearDraft("designer", ACTIVE_GAME.id);
+    if (tileEdit) {
+      setTileEdit(null);
+      if (window.location.search) {
+        window.history.replaceState(null, "", window.location.pathname);
+      }
+    }
+    try {
+      const list = await fetchArtList();
+      setArtList(list);
+    } catch (err) {
+      console.error(err);
+    }
+    setStatus(`Saved ${item.file} (${item.width}×${item.height})`);
+    void refreshProblems();
   }
 
   async function saveArtAs(nameInput: string): Promise<boolean> {
@@ -1314,26 +1440,227 @@ export function Designer() {
     setSaving(true);
     setStatus(`Saving ${name}.png…`);
     try {
-      const item = await saveArt(name, dataUrl);
-      setArtName(item.name);
-      setDirty(false);
-      setLoadName(item.name);
-      if (tileEdit) {
-        setTileEdit(null);
-        if (window.location.search) {
-          window.history.replaceState(null, "", window.location.pathname);
+      const existing = artList.find((entry) => entry.name === name);
+      const expectedRevision =
+        name === loadName ? revision : existing?.revision ?? null;
+      try {
+        const item = await saveArt(name, dataUrl, expectedRevision);
+        await applySavedArt(item);
+        return true;
+      } catch (err) {
+        if (err instanceof ApiError && err.isConflict) {
+          setSaveConflict({
+            name,
+            dataUrl,
+            currentRevision: err.currentRevision,
+          });
+          setStatus("Save conflict — choose how to resolve");
+          return false;
         }
+        throw err;
       }
-      const list = await fetchArtList();
-      setArtList(list);
-      setStatus(`Saved ${item.file} (${item.width}×${item.height})`);
-      return true;
     } catch (err) {
       setStatus(`Save failed: ${errorMessage(err)}`);
       return false;
     } finally {
       setSaving(false);
     }
+  }
+
+  async function handleConflictOverwrite() {
+    const conflict = saveConflict;
+    if (!conflict) return;
+    setSaving(true);
+    setStatus("Overwriting…");
+    try {
+      try {
+        const item = await saveArt(
+          conflict.name,
+          conflict.dataUrl,
+          conflict.currentRevision
+        );
+        setSaveConflict(null);
+        await applySavedArt(item);
+      } catch (err) {
+        if (err instanceof ApiError && err.isConflict) {
+          setSaveConflict({
+            ...conflict,
+            currentRevision: err.currentRevision,
+          });
+          setStatus("Save conflict again — choose how to resolve");
+          return;
+        }
+        throw err;
+      }
+    } catch (err) {
+      setSaveConflict(null);
+      setStatus(`Save failed: ${errorMessage(err)}`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleConflictReload() {
+    const conflict = saveConflict;
+    if (!conflict) return;
+    setSaveConflict(null);
+    await handleLoadArt(conflict.name, true);
+  }
+
+  function currentBackupTarget(): { file: string; label: string } | null {
+    if (tileEdit) {
+      const def = TILESETS.find((tileset) => tileset.source === tileEdit.source);
+      if (!def) return null;
+      const rel = def.image.startsWith("/") ? def.image.slice(1) : def.image;
+      const file = `public/${rel}`;
+      return { file, label: file };
+    }
+    if (!artName || artName === "untitled") return null;
+    const file = `public/art/${artName}.png`;
+    return { file, label: file };
+  }
+
+  async function handleBackupRestored() {
+    const target = currentBackupTarget();
+    setBackupsOpen(false);
+    if (tileEdit) {
+      const def = TILESETS.find(
+        (tileset) => tileset.source === tileEdit.source
+      );
+      if (!def) return;
+      setLoading(true);
+      try {
+        const res = await fetch(`${def.image}?t=${Date.now()}`, {
+          cache: "no-store",
+        });
+        if (!res.ok) throw new Error(`Failed to load ${def.image}`);
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        let img: HTMLImageElement;
+        try {
+          img = await loadImageUrl(url);
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+        const col = tileEdit.index % def.columns;
+        const row = Math.floor(tileEdit.index / def.columns);
+        const tileCanvas = document.createElement("canvas");
+        tileCanvas.width = tileEdit.tileWidth;
+        tileCanvas.height = tileEdit.tileHeight;
+        const tileCtx = tileCanvas.getContext("2d");
+        if (!tileCtx) throw new Error("Could not create canvas context");
+        tileCtx.imageSmoothingEnabled = false;
+        tileCtx.drawImage(
+          img,
+          col * tileEdit.tileWidth,
+          row * tileEdit.tileHeight,
+          tileEdit.tileWidth,
+          tileEdit.tileHeight,
+          0,
+          0,
+          tileEdit.tileWidth,
+          tileEdit.tileHeight
+        );
+        const data = tileCtx.getImageData(
+          0,
+          0,
+          tileEdit.tileWidth,
+          tileEdit.tileHeight
+        ).data;
+        const next = imageDataToPixels(
+          data,
+          tileEdit.tileWidth,
+          tileEdit.tileHeight
+        );
+        pixelsRef.current = next;
+        setPixels(next);
+        setWidth(tileEdit.tileWidth);
+        setHeight(tileEdit.tileHeight);
+        setNewWidth(tileEdit.tileWidth);
+        setNewHeight(tileEdit.tileHeight);
+        setDirty(false);
+        setRevision(null);
+        clearDraft("designer", ACTIVE_GAME.id);
+        resetHistory();
+        setStatus(`Restored backup for ${target?.label ?? def.image}`);
+        void refreshProblems();
+      } catch (err) {
+        setStatus(`Backup reload failed: ${errorMessage(err)}`);
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+    const name = artName;
+    if (!name) return;
+    await handleLoadArt(name, true);
+    setStatus(`Restored backup for ${target?.label ?? name}`);
+    void refreshProblems();
+  }
+
+  async function handleRecoveryRestore() {
+    if (!recoveryDraft) return;
+    const restored = recoveryDraft.data;
+    clearMarqueeSelection();
+    pixelsRef.current = restored.pixels;
+    setPixels(restored.pixels);
+    setWidth(restored.width);
+    setHeight(restored.height);
+    setNewWidth(restored.width);
+    setNewHeight(restored.height);
+    setArtName(restored.artName);
+    setTileEdit(restored.tileEdit);
+    if (restored.tileEdit) {
+      setLoadName(restored.loadName);
+      setRevision(null);
+    } else {
+      const name = restored.artName;
+      if (name && name !== "untitled") {
+        try {
+          const fetched = await fetchArtBlob(name);
+          setRevision(fetched.revision);
+          setLoadName(name);
+        } catch {
+          setRevision(null);
+          setLoadName(restored.loadName);
+        }
+      } else {
+        setRevision(null);
+        setLoadName(restored.loadName);
+      }
+    }
+    setDirty(true);
+    resetHistory();
+    setRecoveryDraft(null);
+    setStatus(
+      `Restored autosaved draft from ${formatDraftTime(recoveryDraft.savedAt)}`
+    );
+  }
+
+  function handleRecoveryDiscard() {
+    clearDraft("designer", ACTIVE_GAME.id);
+    setRecoveryDraft(null);
+    setStatus("Discarded autosaved draft");
+  }
+
+  function problemLinks(issue: (typeof projectIssues)[number]): ProblemLink[] {
+    return genericProblemLinks(issue).map((link) => {
+      if (link.label === "Open in Designer" && link.href) {
+        try {
+          const url = new URL(link.href, window.location.origin);
+          const art = url.searchParams.get("art");
+          if (art) {
+            return {
+              label: `Load ${art} in Designer`,
+              onClick: () => void handleLoadArt(art),
+            };
+          }
+        } catch {
+          // fall through to href
+        }
+      }
+      return link;
+    });
   }
 
   async function handleSaveArt() {
@@ -1374,6 +1701,8 @@ export function Designer() {
       if (!dataUrl) throw new Error("Could not encode tileset image");
       await saveTilesetTile(def.image, dataUrl);
       setDirty(false);
+      clearDraft("designer", ACTIVE_GAME.id);
+      void refreshProblems();
       try {
         window.localStorage.setItem(
           "petcafe.tilesetImages.rev",
@@ -1405,14 +1734,19 @@ export function Designer() {
     if (saved) setDialog(null);
   }
 
-  async function handleLoadArt(nameInput = loadName): Promise<boolean> {
+  async function handleLoadArt(
+    nameInput = loadName,
+    force = false
+  ): Promise<boolean> {
     if (!nameInput) return false;
-    if (dirty && !window.confirm("Discard unsaved changes?")) return false;
+    if (dirty && !force && !window.confirm("Discard unsaved changes?")) {
+      return false;
+    }
     setLoading(true);
     setStatus(`Loading ${nameInput}.png…`);
     try {
-      const blob = await fetchArtBlob(nameInput);
-      const url = URL.createObjectURL(blob);
+      const fetched = await fetchArtBlob(nameInput);
+      const url = URL.createObjectURL(fetched.blob);
       try {
         const img = await loadImageUrl(url);
         const w = img.naturalWidth;
@@ -1435,8 +1769,11 @@ export function Designer() {
         setNewWidth(w);
         setNewHeight(h);
         setArtName(nameInput);
+        setRevision(fetched.revision);
         setDirty(false);
         setLoadName(nameInput);
+        setSaveConflict(null);
+        clearDraft("designer", ACTIVE_GAME.id);
         if (tileEdit) {
           setTileEdit(null);
           if (window.location.search) {
@@ -1641,6 +1978,7 @@ export function Designer() {
 
   const brushStyleLabel =
     BRUSH_STYLES.find((style) => style.id === brushStyle)?.label ?? "Square";
+  const backupTarget = currentBackupTarget();
   const brushCursor = (() => {
     if (tool !== "brush" || !hoverCell) return null;
     const half = Math.floor((brushSize - 1) / 2);
@@ -1692,6 +2030,12 @@ export function Designer() {
                   kind: "saveAs",
                   name: artName || "untitled",
                 }),
+            },
+            { divider: true },
+            {
+              label: "Recovery backups…",
+              disabled: !backupTarget || saving,
+              onSelect: () => setBackupsOpen(true),
             },
           ]}
         />
@@ -2205,6 +2549,66 @@ export function Designer() {
             : "Art files save to public/art · palettes save to designer-data/palettes.json"}
         </span>
       </footer>
+      <ProblemsPanel
+        issues={projectIssues}
+        linksForIssue={problemLinks}
+        onRefresh={() => void refreshProblems()}
+        loading={problemsLoading}
+        title="Project problems"
+      />
+      {recoveryDraft && (
+        <Modal
+          title="Recover unsaved art?"
+          onClose={() => setRecoveryDraft(null)}
+          footer={
+            <>
+              <button
+                type="button"
+                className="ui-modal-btn"
+                onClick={handleRecoveryDiscard}
+              >
+                Discard draft
+              </button>
+              <button
+                type="button"
+                className="ui-modal-btn ui-modal-primary"
+                onClick={() => void handleRecoveryRestore()}
+              >
+                Restore draft
+              </button>
+            </>
+          }
+        >
+          <p className="ui-modal-note">
+            An autosaved draft for <strong>{recoveryDraft.label}</strong> from{" "}
+            <strong>{formatDraftTime(recoveryDraft.savedAt)}</strong> was found.
+          </p>
+          <p className="ui-modal-note">
+            Restore it to continue editing, or discard it and use the file on
+            disk.
+          </p>
+        </Modal>
+      )}
+      {saveConflict && (
+        <ConflictModal
+          fileLabel={`public/art/${saveConflict.name}.png`}
+          busy={saving}
+          onReload={() => void handleConflictReload()}
+          onOverwrite={() => void handleConflictOverwrite()}
+          onCancel={() => {
+            setSaveConflict(null);
+            setStatus("Save conflict dismissed — nothing overwritten");
+          }}
+        />
+      )}
+      {backupsOpen && backupTarget && (
+        <BackupsModal
+          file={backupTarget.file}
+          fileLabel={backupTarget.label}
+          onClose={() => setBackupsOpen(false)}
+          onRestored={() => void handleBackupRestored()}
+        />
+      )}
     </div>
   );
 }

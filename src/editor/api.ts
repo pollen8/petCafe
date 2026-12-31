@@ -1,39 +1,33 @@
 import type { TilesetDef } from "../levels/catalog";
 import type { Map } from "../levels/types";
+import { readJsonResponse } from "../workflow/http";
 
 export type MapFileEntry = {
   file: string;
   id: string;
   width: number;
   height: number;
+  revision: string | null;
   map: Map;
 };
 
 export async function fetchMaps(): Promise<MapFileEntry[]> {
-  const res = await fetch("/api/maps");
-  if (!res.ok) {
-    throw new Error(`Failed to load maps (${res.status})`);
-  }
-  const data = (await res.json()) as { maps: MapFileEntry[] };
+  const res = await fetch("/api/maps", { cache: "no-store" });
+  const data = await readJsonResponse<{ maps: MapFileEntry[] }>(res);
   return data.maps;
 }
 
 export async function saveMap(
   file: string,
-  map: Map
-): Promise<{ ok: true; file: string }> {
+  map: Map,
+  baseRevision: string | null
+): Promise<{ ok: true; file: string; revision: string }> {
   const res = await fetch("/api/maps", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ file, map }),
+    body: JSON.stringify({ file, map, baseRevision }),
   });
-  const data = (await res.json()) as
-    | { ok: true; file: string }
-    | { error: string };
-  if (!res.ok || "error" in data) {
-    throw new Error("error" in data ? data.error : `Save failed (${res.status})`);
-  }
-  return data;
+  return readJsonResponse<{ ok: true; file: string; revision: string }>(res);
 }
 
 export async function saveGeneratedTileset(payload: {
@@ -47,11 +41,5 @@ export async function saveGeneratedTileset(payload: {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
-  const data = (await res.json()) as
-    | { ok: true; tileset: TilesetDef }
-    | { error: string };
-  if (!res.ok || "error" in data) {
-    throw new Error("error" in data ? data.error : `Save failed (${res.status})`);
-  }
-  return data;
+  return readJsonResponse<{ ok: true; tileset: TilesetDef }>(res);
 }

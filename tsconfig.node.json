@@ -31,6 +31,8 @@
     "designerPlugin.ts",
     "questsPlugin.ts",
     "assetManifest.ts",
-    "assetManifestPlugin.ts"
+    "assetManifestPlugin.ts",
+    "editorFileStore.ts",
+    "workflowPlugin.ts"
   ]
 }

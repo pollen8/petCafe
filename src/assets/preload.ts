@@ -7,6 +7,7 @@ import type {
 } from "../gameData/types";
 import type { Map as GameMap } from "../levels/types";
 import type { AssetEntry } from "./types";
+import { getActivePlaytestMaps } from "../workflow/playtest";
 import {
   findAssetForRef,
   getAssetLoadFailures,
@@ -161,8 +162,9 @@ export async function preloadActiveGameAssets(
     }
   });
   const maps = await Promise.all(mapPromises);
+  const playtestMaps = getActivePlaytestMaps().map((entry) => entry.map);
   const data = ACTIVE_GAME_DATA as unknown as DataDocuments;
-  const refs = collectAssetRefs(data, maps);
+  const refs = collectAssetRefs(data, [...maps, ...playtestMaps]);
 
   const entries = new Map<string, AssetEntry>();
   const failures = new Map<string, AssetLoadFailure>();
