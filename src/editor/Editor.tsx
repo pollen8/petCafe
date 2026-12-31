@@ -3160,9 +3160,6 @@ export function Editor() {
                   </select>
                 </label>
                 <div className="editor-coord-row">
-                  <button onClick={() => addGridBrush("grid9")}>
-                    New 3×3
-                  </button>
                   <button onClick={() => addGridBrush("grid16")}>
                     New 4×4
                   </button>
