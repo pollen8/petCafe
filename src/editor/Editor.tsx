@@ -1710,11 +1710,7 @@ export function Editor() {
           </select>
         </label>
         <span className="editor-status">{status}</span>
-        <TopRightLogo
-          href="/quests"
-          label="Quests"
-          title="Open the quest manager"
-        />
+        <TopRightLogo href="/" label="Play" title="Open the game" />
       </header>
 
       {dialog?.kind === "new" && (

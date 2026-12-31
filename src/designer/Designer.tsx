@@ -1319,11 +1319,7 @@ export function Designer() {
           </label>
         </div>
         <div className="designer-status">{status}</div>
-        <TopRightLogo
-          href="/quests"
-          label="Quests"
-          title="Open the quest manager"
-        />
+        <TopRightLogo href="/" label="Play" title="Open the game" />
       </header>
 
       {dialog?.kind === "new" && (
