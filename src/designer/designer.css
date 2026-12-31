@@ -153,6 +153,7 @@
   align-items: stretch;
   gap: 4px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
 .designer-tool {
@@ -177,7 +178,7 @@
   background: #2d3442 !important;
   border-color: #f0a04b !important;
   color: #ffffff !important;
-  box-shadow: inset 2px 0 0 #f0a04b;
+  box-shadow: none;
 }
 
 .designer-tool-glyph {
@@ -304,6 +305,7 @@
   background: #1d2026;
   border-left: 1px solid #343945;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   padding: 12px;
   display: flex;
   flex-direction: column;

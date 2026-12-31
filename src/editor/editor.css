@@ -67,6 +67,7 @@
   width: 300px;
   flex-shrink: 0;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   border-right: 1px solid #2e323c;
   padding: 10px;
   display: flex;
@@ -182,7 +183,7 @@
   background: #2d3442;
   border-color: #f0a04b;
   color: #ffffff;
-  box-shadow: inset 2px 0 0 #f0a04b;
+  box-shadow: none;
 }
 
 .editor-tool-glyph {
@@ -1074,6 +1075,7 @@
   align-items: center;
   justify-content: center;
   overflow: hidden;
+  scrollbar-gutter: auto;
 }
 
 .editor-sidebar .editor-sidebar-expand {
