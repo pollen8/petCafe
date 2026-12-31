@@ -76,6 +76,7 @@ type EditorDialog =
   | { kind: "new" }
   | { kind: "open"; file: string }
   | { kind: "saveAs"; file: string }
+  | { kind: "mapProperties"; width: string; height: string }
   | { kind: "themeNew"; name: string }
   | { kind: "themeRename"; themeId: string; name: string }
   | { kind: "themeDelete"; themeId: string; name: string }
@@ -1700,6 +1701,18 @@ export function Editor() {
     setSelectedObjectIndex(null);
   }
 
+  function handleApplyMapProperties(width: number, height: number) {
+    if (!map) {
+      setDialog(null);
+      return;
+    }
+    if (width !== map.width || height !== map.height) {
+      resizeMap(width, height);
+      setStatus(`Resized map to ${width}×${height}`);
+    }
+    setDialog(null);
+  }
+
   function toggleLayer(layerName: LayerName) {
     setShow((s) => ({ ...s, [layerName]: !s[layerName] }));
   }
@@ -1920,6 +1933,19 @@ export function Editor() {
                   file: filePath || "untitled.ts",
                 }),
             },
+            { divider: true },
+            {
+              label: "Map properties…",
+              disabled: !map,
+              onSelect: () => {
+                if (!map) return;
+                setDialog({
+                  kind: "mapProperties",
+                  width: String(map.width),
+                  height: String(map.height),
+                });
+              },
+            },
           ]}
         />
         <span className="editor-current-file" title={filePath}>
@@ -2127,6 +2153,109 @@ export function Editor() {
           </p>
         </Modal>
       )}
+
+      {dialog?.kind === "mapProperties" && (() => {
+        const width = Number(dialog.width);
+        const height = Number(dialog.height);
+        const valid =
+          Number.isInteger(width) &&
+          width >= 1 &&
+          Number.isInteger(height) &&
+          height >= 1;
+        const shrinking =
+          Boolean(map) && valid && (width < map!.width || height < map!.height);
+        return (
+          <Modal
+            title="Map properties"
+            className="editor-map-properties-modal"
+            onClose={() => setDialog(null)}
+            footer={
+              <>
+                <button
+                  className="ui-modal-btn"
+                  onClick={() => setDialog(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  className="ui-modal-btn ui-modal-primary"
+                  disabled={!map || !valid}
+                  onClick={() => handleApplyMapProperties(width, height)}
+                >
+                  Apply
+                </button>
+              </>
+            }
+          >
+            {map && (
+              <p className="ui-modal-note">
+                Map ID: <strong>{map.id}</strong> · File:{" "}
+                <strong>{filePath || "untitled"}</strong>
+              </p>
+            )}
+            <div className="ui-form-row">
+              <label className="ui-form-field">
+                Width (tiles)
+                <input
+                  autoFocus
+                  type="number"
+                  min={1}
+                  step={1}
+                  value={dialog.width}
+                  onChange={(e) =>
+                    setDialog({
+                      kind: "mapProperties",
+                      width: e.target.value,
+                      height: dialog.height,
+                    })
+                  }
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && valid && map) {
+                      e.preventDefault();
+                      handleApplyMapProperties(width, height);
+                    }
+                  }}
+                />
+              </label>
+              <label className="ui-form-field">
+                Height (tiles)
+                <input
+                  type="number"
+                  min={1}
+                  step={1}
+                  value={dialog.height}
+                  onChange={(e) =>
+                    setDialog({
+                      kind: "mapProperties",
+                      width: dialog.width,
+                      height: e.target.value,
+                    })
+                  }
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && valid && map) {
+                      e.preventDefault();
+                      handleApplyMapProperties(width, height);
+                    }
+                  }}
+                />
+              </label>
+            </div>
+            {map && (
+              <p className="ui-modal-note">
+                {valid ? `${width}×${height}` : "—"} tiles ·{" "}
+                {map.layers.objects.length} objects · {map.collision.length}{" "}
+                collision cells
+              </p>
+            )}
+            {shrinking && (
+              <p className="ui-modal-note">
+                Shrinking crops tiles, objects and collision outside the new
+                bounds. Existing contents are preserved where they fit.
+              </p>
+            )}
+          </Modal>
+        );
+      })()}
 
       {dialog?.kind === "themeNew" && (
         <Modal
@@ -3375,36 +3504,6 @@ export function Editor() {
             </section>
           )}
 
-          {map && (
-            <section>
-              <h4>Map</h4>
-              <div className="editor-coord-row">
-                <label className="editor-field">
-                  Width
-                  <input
-                    type="number"
-                    min={1}
-                    value={map.width}
-                    onChange={(e) => resizeMap(Number(e.target.value), map.height)}
-                  />
-                </label>
-                <label className="editor-field">
-                  Height
-                  <input
-                    type="number"
-                    min={1}
-                    value={map.height}
-                    onChange={(e) => resizeMap(map.width, Number(e.target.value))}
-                  />
-                </label>
-              </div>
-              <p className="editor-hint">
-                {map.width}×{map.height} tiles ·{" "}
-                {map.layers.objects.length} objects · {map.collision.length}{" "}
-                collision cells
-              </p>
-            </section>
-          )}
         </aside>
 
         <main className="editor-canvas-wrap">

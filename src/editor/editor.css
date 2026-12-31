@@ -764,3 +764,7 @@
   background: #5d2a30;
   border-color: #d47a82;
 }
+
+.ui-modal.editor-map-properties-modal {
+  width: 420px;
+}
