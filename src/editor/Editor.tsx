@@ -491,6 +491,10 @@ export function Editor() {
   const undoRef = useRef<() => void>(() => {});
   const redoRef = useRef<() => void>(() => {});
   const selectedIndexRef = useRef<number | null>(null);
+  const brushEditSnapshotRef = useRef<{
+    brushes: BrushDef[];
+    selectedBrushId: string;
+  } | null>(null);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -2142,12 +2146,33 @@ export function Editor() {
   function openBrushEditor(brushId: string) {
     const target = findBrush(brushes, brushId);
     if (!target) return;
+    brushEditSnapshotRef.current = { brushes, selectedBrushId };
     setSelectedBrushId(brushId);
     setEditInnerMask(0);
     setEditGridCell(
       target.kind === "wang" ? null : target.kind === "grid9" ? 4 : 15
     );
     setDialog({ kind: "brushEdit", brushId });
+  }
+
+  function finishBrushEditor() {
+    brushEditSnapshotRef.current = null;
+    setEditGridCell(null);
+    setEditInnerMask(0);
+    setDialog(null);
+  }
+
+  function cancelBrushEditor() {
+    const snapshot = brushEditSnapshotRef.current;
+    brushEditSnapshotRef.current = null;
+    if (snapshot) {
+      setBrushes(snapshot.brushes);
+      persistBrushDefs(snapshot.brushes);
+      setSelectedBrushId(snapshot.selectedBrushId);
+    }
+    setEditGridCell(null);
+    setEditInnerMask(0);
+    setDialog(null);
   }
 
   function openTileInDesigner(tilesetSource: string, tileIndex: number) {
@@ -2199,6 +2224,7 @@ export function Editor() {
       cells: new Array<number | null>(count).fill(null),
       builtin: false,
     };
+    brushEditSnapshotRef.current = { brushes, selectedBrushId };
     updateBrushes([...brushes, brush]);
     setSelectedBrushId(id);
     setEditGridCell(0);
@@ -4111,14 +4137,22 @@ export function Editor() {
         <Modal
           title={`Edit ${brushEditTarget.label || "brush"}`}
           className="editor-brush-edit-modal"
-          onClose={() => setDialog(null)}
+          onClose={cancelBrushEditor}
           footer={
-            <button
-              className="ui-modal-btn ui-modal-primary"
-              onClick={() => setDialog(null)}
-            >
-              Done
-            </button>
+            <>
+              <button
+                className="ui-modal-btn"
+                onClick={cancelBrushEditor}
+              >
+                Cancel
+              </button>
+              <button
+                className="ui-modal-btn ui-modal-primary"
+                onClick={finishBrushEditor}
+              >
+                Done
+              </button>
+            </>
           }
         >
           {renderBrushEditor(brushEditTarget)}
