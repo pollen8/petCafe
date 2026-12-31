@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "sounds": [
+    {
+      "id": "audio.quest-accepted",
+      "name": "Quest Accepted",
+      "src": "/audio/quest-accepted.wav"
+    },
+    {
+      "id": "audio.quest-completed",
+      "name": "Quest Completed",
+      "src": "/audio/quest-completed.wav"
+    },
+    {
+      "id": "audio.item-pickup",
+      "name": "Item Pickup",
+      "src": "/audio/item-pickup.wav"
+    }
+  ]
+}

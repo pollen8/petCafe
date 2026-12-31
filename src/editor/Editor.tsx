@@ -41,7 +41,19 @@ import {
   rectFromCells,
   type MarqueeRect,
 } from "./marquee";
-import { QUESTS } from "../quests/quests";
+import { QUESTS, QUEST_DOCUMENT } from "../quests/quests";
+import {
+  ANIMATION_DATABASE,
+  AUDIO_DATABASE,
+  DIALOGUE_DATABASE,
+  DIALOGUE_NODES,
+  ITEM_DATABASE,
+  NPC_DATABASE,
+} from "../gameData";
+import {
+  formatValidationIssues,
+  validateProject,
+} from "../validation/projectValidator";
 import { TileGeneratorPanel } from "./TileGeneratorPanel";
 import { AppBrand } from "../ui/AppBrand";
 import { TopRightLogo } from "../ui/TopRightLogo";
@@ -268,6 +280,7 @@ function makeEmptyMap(id: string, width: number, height: number): Map {
     return ts;
   }).sort((a, b) => b.firstgid - a.firstgid);
   return {
+    schemaVersion: 1,
     id,
     width,
     height,
@@ -277,6 +290,13 @@ function makeEmptyMap(id: string, width: number, height: number): Map {
       foreground: new Array<number>(size).fill(0),
       objects: [],
     },
+    spawns: [
+      {
+        id: `spawn.${id}.default`,
+        x: Math.floor(width / 2) * TILE,
+        y: Math.floor(height / 2) * TILE,
+      },
+    ],
     collision: [],
     tilesets,
   };
@@ -290,7 +310,37 @@ function cloneMap(map: Map): Map {
     while (copy.length < size) copy.push(0);
     return copy;
   };
+  const usedObjectIds = new Set<string>();
+  const objects = (Array.isArray(map.layers.objects) ? map.layers.objects : []).map(
+    (object, index) => {
+      let id = object.id;
+      if (!id || usedObjectIds.has(id)) {
+        const base = `obj.${map.id}.${object.type.toLowerCase()}`;
+        let n = index + 1;
+        id = `${base}-${n}`;
+        while (usedObjectIds.has(id)) {
+          n += 1;
+          id = `${base}-${n}`;
+        }
+      }
+      usedObjectIds.add(id);
+      return { ...object, id };
+    }
+  );
+  const fallbackSpawnX = Math.floor(map.width / 2) * TILE;
+  const fallbackSpawnY = Math.floor(map.height / 2) * TILE;
+  const spawns =
+    Array.isArray(map.spawns) && map.spawns.length > 0
+      ? map.spawns.map((spawn) => ({ ...spawn }))
+      : [
+          {
+            id: `spawn.${map.id}.default`,
+            x: fallbackSpawnX,
+            y: fallbackSpawnY,
+          },
+        ];
   return normalizeMapTilesets({
+    schemaVersion: map.schemaVersion ?? 1,
     id: map.id,
     width: map.width,
     height: map.height,
@@ -298,10 +348,9 @@ function cloneMap(map: Map): Map {
       background: layer(map.layers.background),
       backgroundDecoration: layer(map.layers.backgroundDecoration),
       foreground: layer(map.layers.foreground),
-      objects: Array.isArray(map.layers.objects)
-        ? map.layers.objects.map((o) => ({ ...o }))
-        : [],
+      objects,
     },
+    spawns,
     collision: Array.isArray(map.collision)
       ? map.collision.map(([x, y]) => [x, y] as [number, number])
       : [],
@@ -309,6 +358,56 @@ function cloneMap(map: Map): Map {
       ? map.tilesets.map((t) => ({ ...t }))
       : [],
   });
+}
+
+function nextObjectId(map: Map, type: string, name: string): string {
+  const slug = (value: string) =>
+    value
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || type.toLowerCase();
+  const base = `obj.${map.id}.${slug(name)}`;
+  const existing = new Set(map.layers.objects.map((object) => object.id));
+  if (!existing.has(base)) return base;
+  let n = 2;
+  while (existing.has(`${base}-${n}`)) n += 1;
+  return `${base}-${n}`;
+}
+
+function rekeyMapForNewId(map: Map, newId: string): Map {
+  if (!newId || newId === map.id) return map;
+  const oldId = map.id;
+  const oldSpawnPrefix = `spawn.${oldId}.`;
+  const newSpawnPrefix = `spawn.${newId}.`;
+  const oldObjectPrefix = `obj.${oldId}.`;
+  const newObjectPrefix = `obj.${newId}.`;
+  const rekeySpawn = (id: string) =>
+    id.startsWith(oldSpawnPrefix)
+      ? `${newSpawnPrefix}${id.slice(oldSpawnPrefix.length)}`
+      : id;
+  const rekeyObject = (id: string) =>
+    id.startsWith(oldObjectPrefix)
+      ? `${newObjectPrefix}${id.slice(oldObjectPrefix.length)}`
+      : id;
+  return {
+    ...map,
+    id: newId,
+    spawns: map.spawns.map((spawn) => ({
+      ...spawn,
+      id: rekeySpawn(spawn.id),
+    })),
+    layers: {
+      ...map.layers,
+      objects: map.layers.objects.map((object) => ({
+        ...object,
+        id: rekeyObject(object.id),
+        targetSpawn:
+          object.targetMap === oldId && object.targetSpawn
+            ? rekeySpawn(object.targetSpawn)
+            : object.targetSpawn,
+      })),
+    },
+  };
 }
 
 function collisionKey(x: number, y: number) {
@@ -330,8 +429,14 @@ function sortedCollision(set: Set<string>): [number, number][] {
     .sort((a, b) => (a[1] !== b[1] ? a[1] - b[1] : a[0] - b[0]));
 }
 
-function objectFromPlaceable(def: PlaceableDef, x: number, y: number): MapObject {
+function objectFromPlaceable(
+  def: PlaceableDef,
+  x: number,
+  y: number,
+  id: string
+): MapObject {
   const obj: MapObject = {
+    id,
     name: def.name,
     type: def.type,
     x,
@@ -339,9 +444,15 @@ function objectFromPlaceable(def: PlaceableDef, x: number, y: number): MapObject
     width: def.width,
     height: def.height,
   };
-  if (def.variant) obj.variant = def.variant;
-  if (def.resource) obj.resource = def.resource;
-  if (def.art) obj.art = def.art;
+  if (def.itemId) obj.itemId = def.itemId;
+  if (def.npcId) obj.npcId = def.npcId;
+  if (def.itemId || def.npcId) {
+    if (def.art) obj.art = def.art;
+  } else {
+    if (def.variant) obj.variant = def.variant;
+    if (def.resource) obj.resource = def.resource;
+    if (def.art) obj.art = def.art;
+  }
   return obj;
 }
 
@@ -1075,12 +1186,45 @@ export function Editor() {
     try {
       setStatus("Saving…");
       const terrain = terrainFromMasks(masksRef.current);
-      const payload: Map =
+      let payload: Map =
         Object.keys(terrain).length > 0 ? { ...map, terrain } : map;
+      if (file !== filePath && !maps.some((entry) => entry.file === file)) {
+        const base = file
+          .split("/")
+          .pop()!
+          .replace(/\.ts$/, "")
+          .replace(/[^A-Za-z0-9_-]/g, "_");
+        if (base && base !== payload.id) {
+          payload = rekeyMapForNewId(payload, base);
+        }
+      }
+      const candidateMaps = maps
+        .filter((entry) => entry.file !== file)
+        .map((entry) => ({ file: entry.file, map: entry.map }))
+        .concat({ file, map: payload });
+      const issues = validateProject({
+        items: ITEM_DATABASE,
+        npcs: NPC_DATABASE,
+        dialogues: DIALOGUE_DATABASE,
+        animations: ANIMATION_DATABASE,
+        audio: AUDIO_DATABASE,
+        quests: QUEST_DOCUMENT,
+        maps: candidateMaps,
+      });
+      const errors = issues.filter((issue) => issue.severity === "error");
+      if (issues.length > 0) {
+        setStatus(formatValidationIssues(issues));
+      }
+      if (errors.length > 0) {
+        throw new Error(
+          `Map validation failed:\n${formatValidationIssues(errors)}`
+        );
+      }
       await saveMap(file, payload);
+      setMap(payload);
       setFilePath(file);
       setSelectedFile(file);
-      setSavedSnapshot(JSON.stringify(map));
+      setSavedSnapshot(JSON.stringify(payload));
       setStatus(`Saved ${file} — the game hot-reloads this map`);
       const entries = await fetchMaps();
       setMaps(entries);
@@ -1548,7 +1692,12 @@ export function Editor() {
     const def = allPlaceables.find((p) => p.key === placeableKey);
     if (!def) return;
     pushHistory();
-    const obj = objectFromPlaceable(def, cx * TILE, cy * TILE);
+    const obj = objectFromPlaceable(
+      def,
+      cx * TILE,
+      cy * TILE,
+      nextObjectId(map, def.type, def.name)
+    );
     const objects = [...map.layers.objects, obj];
     setMap((prev) =>
       prev
@@ -2398,25 +2547,11 @@ export function Editor() {
     selectedObject?.type === "Exit" && selectedObject.targetMap
       ? portalMaps.find((entry) => entry.id === selectedObject.targetMap)
       : undefined;
-  const portalTargetExits =
-    portalTargetMap?.map.layers.objects.filter((o) => o.type === "Exit") ?? [];
-  const portalTargetExitIndex =
+  const portalTargetSpawns =
     selectedObject?.type === "Exit"
-      ? portalTargetExits.findIndex((exit) => {
-          if (
-            typeof selectedObject.targetX !== "number" ||
-            typeof selectedObject.targetY !== "number"
-          ) {
-            return false;
-          }
-          return (
-            Math.floor(exit.x / TILE) ===
-              Math.floor(selectedObject.targetX / TILE) &&
-            Math.floor(exit.y / TILE) ===
-              Math.floor(selectedObject.targetY / TILE)
-          );
-        })
-      : -1;
+      ? portalTargetMap?.map.spawns ?? []
+      : [];
+  const portalTargetSpawn = selectedObject?.targetSpawn ?? "";
 
   function isSidebarSectionVisible(id: SidebarSectionId): boolean {
     switch (id) {
@@ -3476,22 +3611,34 @@ export function Editor() {
                 </label>
               </div>
               <p className="editor-hint">
-                {selectedObject.type}
+                {selectedObject.type} · ID {selectedObject.id}
+                {selectedObject.itemId ? ` · item ${selectedObject.itemId}` : ""}
+                {selectedObject.npcId ? ` · NPC ${selectedObject.npcId}` : ""}
                 {selectedObject.variant ? ` (${selectedObject.variant})` : ""}
-                {selectedObject.resource ? ` (${selectedObject.resource})` : ""}
               </p>
               {selectedObject.type === "NPC" && (
                 <>
                   <label className="editor-field">
-                    Dialogue override
-                    <input
-                      value={selectedObject.dialogue ?? ""}
+                    Dialogue node
+                    <select
+                      value={selectedObject.dialogueId ?? ""}
                       onChange={(e) =>
                         updateSelectedObject({
-                          dialogue: e.target.value || undefined,
+                          dialogueId: e.target.value || undefined,
                         })
                       }
-                    />
+                    >
+                      <option value="">Default NPC dialogue set</option>
+                      {DIALOGUE_NODES.filter(
+                        (node) =>
+                          !node.speakerNpcId ||
+                          node.speakerNpcId === selectedObject.npcId
+                      ).map((node) => (
+                        <option key={node.id} value={node.id}>
+                          {node.id}
+                        </option>
+                      ))}
+                    </select>
                   </label>
                   <label className="editor-field">
                     Quest
@@ -3536,6 +3683,7 @@ export function Editor() {
                         const value = e.target.value;
                         updateSelectedObject({
                           targetMap: value || undefined,
+                          targetSpawn: undefined,
                           targetX: undefined,
                           targetY: undefined,
                         });
@@ -3559,35 +3707,31 @@ export function Editor() {
                   </label>
                   {selectedObject.targetMap && (
                     <label className="editor-field">
-                      Destination exit
+                      Destination spawn
                       <select
-                        value={
-                          portalTargetExitIndex >= 0
-                            ? String(portalTargetExitIndex)
-                            : ""
-                        }
+                        value={portalTargetSpawn}
                         onChange={(e) => {
-                          const exit =
-                            portalTargetExits[Number(e.target.value)];
-                          if (!exit) {
-                            updateSelectedObject({
-                              targetX: undefined,
-                              targetY: undefined,
-                            });
-                            return;
-                          }
                           updateSelectedObject({
-                            targetX: Math.floor(exit.x / TILE) * TILE,
-                            targetY: Math.floor(exit.y / TILE) * TILE,
+                            targetSpawn: e.target.value || undefined,
+                            targetX: undefined,
+                            targetY: undefined,
                           });
                         }}
                       >
-                        <option value="">— select an exit —</option>
-                        {portalTargetExits.map((exit, index) => (
-                          <option key={index} value={index}>
-                            {exit.name || "Exit"} @ (
-                            {Math.floor(exit.x / TILE)},
-                            {Math.floor(exit.y / TILE)})
+                        <option value="">— select a spawn —</option>
+                        {selectedObject.targetSpawn &&
+                          !portalTargetSpawns.some(
+                            (spawn) => spawn.id === selectedObject.targetSpawn
+                          ) && (
+                            <option value={selectedObject.targetSpawn}>
+                              {selectedObject.targetSpawn} (missing spawn)
+                            </option>
+                          )}
+                        {portalTargetSpawns.map((spawn) => (
+                          <option key={spawn.id} value={spawn.id}>
+                            {spawn.id} @ (
+                            {Math.floor(spawn.x / TILE)},
+                            {Math.floor(spawn.y / TILE)})
                           </option>
                         ))}
                       </select>
@@ -3595,20 +3739,19 @@ export function Editor() {
                   )}
                   {!selectedObject.targetMap && (
                     <p className="editor-hint editor-hint-small">
-                      No portal set. This Exit keeps the old HERO_EXITS event
-                      for level scripts; pick a map to make it load a
-                      destination map and exit.
+                      No portal set. Pick a target map and spawn point for the
+                      portal destination.
                     </p>
                   )}
                   {selectedObject.targetMap && (
                     <p className="editor-hint editor-hint-small">
-                      {portalTargetExits.length === 0
-                        ? `No Exit objects on ${selectedObject.targetMap} yet — place one there first.`
-                        : portalTargetExitIndex < 0
-                        ? "Pick the destination exit the hero should arrive on."
+                      {portalTargetSpawns.length === 0
+                        ? `No spawns on ${selectedObject.targetMap} yet — define a spawn there first.`
+                        : !selectedObject.targetSpawn
+                        ? "Pick the destination spawn the hero should arrive on."
                         : selectedObject.targetMap === map?.id
-                        ? "Teleports within this map. The hero can re-use the destination exit after stepping off it."
-                        : "Stepping on this exit loads the target map and places the hero on the destination exit."}
+                        ? "Teleports within this map to the selected spawn."
+                        : "Stepping on this exit loads the target map and places the hero on the destination spawn."}
                     </p>
                   )}
                 </SidebarSection>

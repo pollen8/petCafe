@@ -2,6 +2,10 @@ import fs from "node:fs";
 import path from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin, ViteDevServer } from "vite";
+import {
+  formatErrors,
+  validateProjectWithOverrides,
+} from "./projectDataLoader.ts";
 
 const ART_DIR = path.resolve(process.cwd(), "public/art");
 const PUBLIC_DIR = path.resolve(process.cwd(), "public");
@@ -266,6 +270,19 @@ export function designerPlugin(): Plugin {
                 sendJson(res, 400, { error: "Invalid image dimensions" });
                 return;
               }
+              const validation = await validateProjectWithOverrides({
+                extraArtNames: [name],
+                extraPublicFiles: [`/art/${name}.png`],
+              });
+              if (validation.errors.length > 0) {
+                sendJson(res, 400, {
+                  error:
+                    "Project validation failed; fix these errors before saving art:\n" +
+                    formatErrors(validation.errors),
+                  issues: validation.errors,
+                });
+                return;
+              }
               fs.mkdirSync(ART_DIR, { recursive: true });
               const absPath = path.resolve(ART_DIR, `${name}.png`);
               if (!absPath.startsWith(ART_DIR + path.sep)) {
@@ -354,6 +371,16 @@ export function designerPlugin(): Plugin {
             ) {
               sendJson(res, 400, {
                 error: "Edited sheet dimensions must match the existing tileset",
+              });
+              return;
+            }
+            const validation = await validateProjectWithOverrides();
+            if (validation.errors.length > 0) {
+              sendJson(res, 400, {
+                error:
+                  "Project validation failed; fix these errors before saving tileset edits:\n" +
+                  formatErrors(validation.errors),
+                issues: validation.errors,
               });
               return;
             }

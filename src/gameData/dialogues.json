@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "nodes": [
+    {
+      "id": "dialogue.knight.halt",
+      "speakerNpcId": "npc.knight",
+      "text": "Halt, traveler. The forest roads are restless tonight."
+    },
+    {
+      "id": "dialogue.knight.ruins",
+      "speakerNpcId": "npc.knight",
+      "text": "Mind the old ruins beyond the ridge — they are not empty."
+    },
+    {
+      "id": "dialogue.knight.watch",
+      "speakerNpcId": "npc.knight",
+      "text": "I have kept watch here for a hundred moons. Or was it three?"
+    },
+    {
+      "id": "dialogue.knight.bunny",
+      "speakerNpcId": "npc.knight",
+      "text": "Even a small bunny can be a giant's equal. Stay sharp."
+    },
+    {
+      "id": "dialogue.knight.blade",
+      "speakerNpcId": "npc.knight",
+      "text": "Bring me a sturdy blade and I will tell you where the cave lies."
+    },
+    {
+      "id": "dialogue.bunny.carrot",
+      "speakerNpcId": "npc.bunny",
+      "text": "*twitch* ...did you hear a carrot?"
+    },
+    {
+      "id": "dialogue.bunny.burrow",
+      "speakerNpcId": "npc.bunny",
+      "text": "The burrow is cozy, but the meadow is calling!"
+    },
+    {
+      "id": "dialogue.bunny.friends",
+      "speakerNpcId": "npc.bunny",
+      "text": "Hop twice if you want to be friends!"
+    },
+    {
+      "id": "dialogue.bunny.clover",
+      "speakerNpcId": "npc.bunny",
+      "text": "*nibbles clover* ...you did not see that."
+    },
+    {
+      "id": "dialogue.bunny.shiny",
+      "speakerNpcId": "npc.bunny",
+      "text": "I saw something shiny near the water!"
+    },
+    {
+      "id": "dialogue.bobin.shiny",
+      "speakerNpcId": "npc.bobin",
+      "text": "Bobin likes shiny things. Bobin also likes naps."
+    },
+    {
+      "id": "dialogue.bobin.quiet",
+      "speakerNpcId": "npc.bobin",
+      "text": "You walk quiet for a big two-legs."
+    },
+    {
+      "id": "dialogue.bobin.moss",
+      "speakerNpcId": "npc.bobin",
+      "text": "The moss remembers every footstep. Be polite to it."
+    },
+    {
+      "id": "dialogue.bobin.snack",
+      "speakerNpcId": "npc.bobin",
+      "text": "Trade you a secret for a snack?"
+    },
+    {
+      "id": "dialogue.bobin.corners",
+      "speakerNpcId": "npc.bobin",
+      "text": "Watch the corners of the world — that is where doors hide."
+    },
+    {
+      "id": "dialogue.tiffany.offer",
+      "speakerNpcId": "npc.tiffany",
+      "text": "These exits you see to the sides are portals to other worlds, bring me 2 crystals from one of them and two octopus from the other."
+    },
+    {
+      "id": "dialogue.tiffany.idle",
+      "speakerNpcId": "npc.tiffany",
+      "text": "Tiffany is still admiring the shiny crystals. Thank you, two-legs!"
+    }
+  ]
+}

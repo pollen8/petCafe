@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "npcs": [
+    {
+      "id": "npc.knight",
+      "name": "Knight",
+      "variant": "knight",
+      "resourceKey": "knight",
+      "dialogueIds": [
+        "dialogue.knight.halt",
+        "dialogue.knight.ruins",
+        "dialogue.knight.watch",
+        "dialogue.knight.bunny",
+        "dialogue.knight.blade"
+      ]
+    },
+    {
+      "id": "npc.bunny",
+      "name": "Bunny",
+      "variant": "bunny",
+      "resourceKey": "bunny",
+      "animationId": "anim.npc.bunny.loop",
+      "dialogueIds": [
+        "dialogue.bunny.carrot",
+        "dialogue.bunny.burrow",
+        "dialogue.bunny.friends",
+        "dialogue.bunny.clover",
+        "dialogue.bunny.shiny"
+      ]
+    },
+    {
+      "id": "npc.bobin",
+      "name": "Bobin",
+      "variant": "bobin",
+      "resourceKey": "bobin",
+      "animationId": "anim.npc.bobin.loop",
+      "dialogueIds": [
+        "dialogue.bobin.shiny",
+        "dialogue.bobin.quiet",
+        "dialogue.bobin.moss",
+        "dialogue.bobin.snack",
+        "dialogue.bobin.corners"
+      ]
+    },
+    {
+      "id": "npc.tiffany",
+      "name": "Tiffany",
+      "variant": "bobin",
+      "resourceKey": "bobin",
+      "animationId": "anim.npc.bobin.loop",
+      "dialogueIds": [
+        "dialogue.tiffany.offer",
+        "dialogue.tiffany.idle"
+      ]
+    }
+  ]
+}

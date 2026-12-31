@@ -1,33 +1,38 @@
 import questData from "./quests.json";
+import type { SchemaVersioned } from "../gameData/types";
 
 export type QuestObjectiveDef = {
   id: string;
   label: string;
-  /** Item names (normalized) that count toward this objective. */
-  itemNames: string[];
+  /** Stable item IDs from src/gameData/items.json. */
+  itemIds: string[];
   required: number;
 };
 
 export type QuestRewardDef = {
-  name: string;
-  /** Built-in resource key from Resources.ts */
-  resource?: string;
-  /** Designer art name loaded from /art/<art>.png */
-  art?: string;
+  /** Stable item ID from src/gameData/items.json. */
+  itemId: string;
 };
 
 export type QuestDef = {
   id: string;
   title: string;
   description: string;
-  giver: string;
-  /** Map id of the level where the giver NPC lives */
+  /** Stable NPC ID from src/gameData/npcs.json. */
+  giverNpcId: string;
+  /** Stable map ID where the giver NPC lives. */
   giverMap?: string;
+  /** Stable map object ID of the giver NPC placement. */
+  giverObjectId?: string;
   objectives: QuestObjectiveDef[];
   offerText: string;
   turnInText: string;
   completedText: string;
   reward?: QuestRewardDef;
+};
+
+export type QuestDocument = SchemaVersioned & {
+  quests: QuestDef[];
 };
 
 export type QuestStatus = "not-started" | "active" | "completed";
@@ -50,4 +55,5 @@ export type QuestProgress = {
   readyToTurnIn: boolean;
 };
 
-export const QUESTS: QuestDef[] = questData as QuestDef[];
+export const QUEST_DOCUMENT = questData as QuestDocument;
+export const QUESTS: QuestDef[] = QUEST_DOCUMENT.quests;

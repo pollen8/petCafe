@@ -1,4 +1,6 @@
 export type MapObject = {
+  /** Stable, unique object ID (independent of display name or array position) */
+  id: string;
   name: string;
   /** "Hero" | "Exit" | "Rod" | "Pickup" | "NPC" | "Sprite" */
   type: string;
@@ -8,22 +10,37 @@ export type MapObject = {
   /** Size in px (also the draw size for generic Pickups) */
   width: number;
   height: number;
-  /** NPC variant: "knight" | "bunny" | "bobin" */
+  /** Stable item ID from src/gameData/items.json (Pickup / Rod) */
+  itemId?: string;
+  /** Stable NPC ID from src/gameData/npcs.json */
+  npcId?: string;
+  /** Stable dialogue node ID from src/gameData/dialogues.json */
+  dialogueId?: string;
+  /** NPC visual variant: "knight" | "bunny" | "bobin" (legacy / derived from NPC def) */
   variant?: string;
-  /** Optional fixed dialogue for this NPC (overrides the variant's random phrases) */
+  /** Optional fixed dialogue text for legacy maps (use dialogueId instead) */
   dialogue?: string;
-  /** Optional quest id offered/advanced by this NPC */
+  /** Optional stable quest ID offered/advanced by this NPC */
   questId?: string;
-  /** Resource key in Resources.ts (generic Pickup) */
+  /** Legacy built-in resource key (prefer itemId) */
   resource?: string;
   /** Designer art name for custom Sprite/Pickup/NPC objects: /art/<art>.png */
   art?: string;
-  /** Exit portal destination: id of the map to load */
+  /** Exit portal destination: stable id of the map to load */
   targetMap?: string;
-  /** Exit portal destination: cell-snapped x position (px) on target map */
+  /** Exit portal destination: stable spawn id on the target map */
+  targetSpawn?: string;
+  /** Legacy portal destination pixel coordinates */
   targetX?: number;
-  /** Exit portal destination: cell-snapped y position (px) on target map */
   targetY?: number;
+};
+
+export type MapSpawn = {
+  /** Stable, unique spawn ID */
+  id: string;
+  /** Position in px */
+  x: number;
+  y: number;
 };
 
 export type MapTileset = {
@@ -44,6 +61,7 @@ export type TerrainData = Partial<
 >;
 
 export type Map = {
+  schemaVersion: number;
   id: string;
   width: number;
   height: number;
@@ -53,6 +71,8 @@ export type Map = {
     backgroundDecoration: number[];
     objects: MapObject[];
   };
+  /** Stable spawn points referenced by exits / portals */
+  spawns: MapSpawn[];
   /** Must be sorted by descending firstgid (LevelLayer relies on this) */
   tilesets: MapTileset[];
   collision: [number, number][];

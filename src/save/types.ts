@@ -1,6 +1,8 @@
 export type HeroFacing = "up" | "down" | "left" | "right";
 
 export type SavedInventoryItem = {
+  /** Stable item ID from src/gameData/items.json */
+  itemId?: string;
   name: string;
   count: number;
   /** Built-in resource key from Resources.ts */

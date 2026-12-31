@@ -1,22 +1,24 @@
 import { events } from "../../Events";
 import { GameObject } from "../../GameObject";
+import { findItemByAlias, getItemDef } from "../../gameData";
 import { resoures, type ResourceState } from "../../Resources";
 import { Sprite } from "../../Sprite";
 import { Vector2 } from "../../Vector2";
 
 /**
  * A generic collectable placed from the map editor.
- * Emits HERO_PICKS_UP_ITEM with the configured resource and name.
+ * Resolves display name and visual from the stable itemId in game data.
  */
 export class Pickup extends GameObject {
   private body: GameObject | null = null;
   private displayName: string;
+  public readonly itemId: string;
   private pickupResource: ResourceState | null = null;
 
   constructor(
     x: number,
     y: number,
-    resourceKey: string,
+    itemId: string,
     name: string,
     width = 16,
     height = 16,
@@ -25,26 +27,35 @@ export class Pickup extends GameObject {
     super({
       position: new Vector2(x, y),
     });
-    this.displayName = name;
+    this.itemId = itemId;
+    const item = getItemDef(itemId) ?? findItemByAlias(name);
+    this.itemId = item?.id ?? itemId;
+    this.displayName = item?.name ?? name;
+
+    const artName = item?.art ?? art;
+    const resourceKey = item?.resourceKey;
 
     let resource: ResourceState | undefined;
-    if (art) {
+    if (artName) {
       const image = new Image();
       const state: ResourceState = { image, isLoaded: false };
       image.onload = () => {
         state.isLoaded = true;
       };
       image.onerror = () => {
-        console.warn(`Pickup art failed to load: /art/${art}.png`);
+        console.warn(`Pickup art failed to load: /art/${artName}.png`);
       };
-      image.src = `/art/${encodeURIComponent(art)}.png`;
+      image.src = `/art/${encodeURIComponent(artName)}.png`;
       resource = state;
-    } else {
+    } else if (resourceKey) {
       resource = resoures.images[resourceKey];
       if (!resource) {
         console.warn(`Pickup resource not found: ${resourceKey}`);
         return;
       }
+    } else {
+      console.warn(`Pickup item definition not found: ${itemId}`);
+      return;
     }
 
     this.pickupResource = resource;
@@ -75,6 +86,7 @@ export class Pickup extends GameObject {
       image: this.pickupResource,
       position: this.position,
       name: this.displayName,
+      itemId: this.itemId,
     });
   }
 }

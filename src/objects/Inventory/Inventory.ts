@@ -1,4 +1,5 @@
 import { events } from "../../Events";
+import { findItemByAlias, getItemDef } from "../../gameData";
 import { normalizeItemName } from "../../helpers/itemNames";
 import { GameObject } from "../../GameObject";
 import { type ResourceState, resoures } from "../../Resources";
@@ -9,6 +10,7 @@ import { InventoryItem } from "./InventoryItem";
 
 type InventoryStack = {
 	id: number;
+	itemId?: string;
 	resource: ResourceState;
 	count: number;
 	name: string;
@@ -59,30 +61,53 @@ export class Inventory extends GameObject {
 		events.on(
 			"HERO_PICKS_UP_ITEM",
 			this,
-			(data: { image: ResourceState; position: Vector2; name?: string }) => {
-				this.addItem(data.image, data.name ?? "");
+			(data: {
+				image: ResourceState;
+				position: Vector2;
+				name?: string;
+				itemId?: string;
+			}) => {
+				this.addItem(
+					data.image,
+					data.name ?? "",
+					1,
+					data.itemId
+				);
 			},
 		);
 	}
-	private addStack(resource: ResourceState, name: string, count: number) {
-		const key = this.resourceKey(resource, name);
+	private addStack(
+		resource: ResourceState,
+		name: string,
+		count: number,
+		itemId?: string
+	) {
+		const key = itemId ?? this.resourceKey(resource, name);
 		const existing = this.items.find(
-			(item) => this.resourceKey(item.resource) === key
+			(item) =>
+				(item.itemId ?? this.resourceKey(item.resource, item.name)) === key
 		);
 		if (existing) {
 			existing.count += count;
+			if (itemId) existing.itemId = itemId;
 		} else {
 			this.nextId++;
 			this.items.push({
 				id: this.nextId,
+				...(itemId ? { itemId } : {}),
 				resource,
 				count,
 				name,
 			});
 		}
 	}
-	addItem(resource: ResourceState, name: string, count = 1) {
-		this.addStack(resource, name, count);
+	addItem(
+		resource: ResourceState,
+		name: string,
+		count = 1,
+		itemId?: string
+	) {
+		this.addStack(resource, name, count, itemId);
 		this.renderInventory();
 	}
 	getSnapshot(): SavedInventoryItem[] {
@@ -94,6 +119,7 @@ export class Inventory extends GameObject {
 				([, state]) => state.image.src === item.resource.image.src
 			)?.[0];
 			return {
+				...(item.itemId ? { itemId: item.itemId } : {}),
 				name: item.name,
 				count: item.count,
 				...(art ? { art } : {}),
@@ -107,19 +133,31 @@ export class Inventory extends GameObject {
 		this.nextId = 0;
 		for (const item of items) {
 			if (!item || item.count < 1) continue;
+			const itemDef =
+				getItemDef(item.itemId) ??
+				findItemByAlias(item.name) ??
+				(item.art ? findItemByAlias(item.art) : undefined);
+			const itemId = itemDef?.id ?? item.itemId;
+			const art = itemDef?.art ?? item.art;
+			const resourceKey = itemDef?.resourceKey ?? item.resourceKey;
+			const displayName = itemDef?.name ?? item.name;
 			let resource: ResourceState | undefined;
-			if (item.art) {
-				resource = resourceFromArt(item.art);
-			} else if (item.resourceKey) {
-				resource = resoures.images[item.resourceKey];
+			if (art) {
+				resource = resourceFromArt(art);
+			} else if (resourceKey) {
+				resource = resoures.images[resourceKey];
 			} else if (item.src) {
 				resource = resourceFromSrc(item.src);
+			} else if (itemDef?.art) {
+				resource = resourceFromArt(itemDef.art);
+			} else if (itemDef?.resourceKey) {
+				resource = resoures.images[itemDef.resourceKey];
 			}
 			if (!resource) {
-				console.warn(`Inventory item resource not found: ${item.name}`);
+				console.warn(`Inventory item resource not found: ${displayName}`);
 				continue;
 			}
-			this.addStack(resource, item.name, item.count);
+			this.addStack(resource, displayName, item.count, itemId);
 		}
 		this.renderInventory();
 	}
@@ -130,6 +168,32 @@ export class Inventory extends GameObject {
 			fallbackName ||
 			"unknown"
 		);
+	}
+	countItemsByIds(itemIds: string[]): number {
+		const targets = new Set(itemIds);
+		return this.items
+			.filter((item) => item.itemId && targets.has(item.itemId))
+			.reduce((total, item) => total + item.count, 0);
+	}
+	removeItemsByIds(itemIds: string[], amount: number): boolean {
+		if (this.countItemsByIds(itemIds) < amount) return false;
+		const targets = new Set(itemIds);
+		let remaining = amount;
+		const nextItems: InventoryStack[] = [];
+		for (const item of this.items) {
+			if (remaining > 0 && item.itemId && targets.has(item.itemId)) {
+				const taken = Math.min(item.count, remaining);
+				remaining -= taken;
+				if (item.count - taken > 0) {
+					nextItems.push({ ...item, count: item.count - taken });
+				}
+			} else {
+				nextItems.push(item);
+			}
+		}
+		this.items = nextItems;
+		this.renderInventory();
+		return true;
 	}
 	countItemsByName(names: string[]): number {
 		const targets = new Set(names.map(normalizeItemName));

@@ -1,6 +1,7 @@
 import { events } from "../Events";
 import { GameObject } from "../GameObject";
 import type { Inventory } from "../objects/Inventory/Inventory";
+import { getItemDef, getNpcDef, itemImagePath } from "../gameData";
 import { resoures, type ResourceState } from "../Resources";
 import { Vector2 } from "../Vector2";
 import type { SavedQuestState } from "../save/types";
@@ -68,7 +69,7 @@ export class QuestManager extends GameObject {
         ? objective.required
         : Math.min(
             objective.required,
-            this.inventory.countItemsByName(objective.itemNames)
+            this.inventory.countItemsByIds(objective.itemIds)
           );
       return {
         id: objective.id,
@@ -82,7 +83,7 @@ export class QuestManager extends GameObject {
       id: def.id,
       title: def.title,
       description: def.description,
-      giver: def.giver,
+      giver: getNpcDef(def.giverNpcId)?.name ?? def.giverNpcId,
       status,
       objectives,
       readyToTurnIn:
@@ -96,7 +97,9 @@ export class QuestManager extends GameObject {
   }
 
   getGiverName(id: string): string | null {
-    return this.defs.get(id)?.giver ?? null;
+    const def = this.defs.get(id);
+    if (!def) return null;
+    return getNpcDef(def.giverNpcId)?.name ?? def.giverNpcId;
   }
 
   getAllQuests(): QuestProgress[] {
@@ -154,31 +157,40 @@ export class QuestManager extends GameObject {
       this.progressKeys.set(id, key);
       events.emit("QUEST_PROGRESS", progress);
       if (progress.readyToTurnIn) {
-        this.setNotice(`Quest ready: return to ${def.giver}`);
+        this.setNotice(
+          `Quest ready: return to ${
+            getNpcDef(def.giverNpcId)?.name ?? def.giverNpcId
+          }`
+        );
         events.emit("QUEST_READY", progress);
       }
     }
   }
 
   private resolveRewardResource(reward: QuestRewardDef): ResourceState | null {
-    if (reward.resource) {
-      const existing = resoures.images[reward.resource];
+    const item = getItemDef(reward.itemId);
+    if (!item) {
+      console.warn(`Quest reward item not found: ${reward.itemId}`);
+      return null;
+    }
+    if (item.resourceKey) {
+      const existing = resoures.images[item.resourceKey];
       if (!existing) {
-        console.warn(`Quest reward resource not found: ${reward.resource}`);
+        console.warn(`Quest reward resource not found: ${item.resourceKey}`);
         return null;
       }
       return existing;
     }
-    if (reward.art) {
+    if (item.art) {
       const image = new Image();
       const state: ResourceState = { image, isLoaded: false };
       image.onload = () => {
         state.isLoaded = true;
       };
       image.onerror = () => {
-        console.warn(`Quest reward art failed to load: /art/${reward.art}.png`);
+        console.warn(`Quest reward art failed to load: ${itemImagePath(item)}`);
       };
-      image.src = `/art/${encodeURIComponent(reward.art)}.png`;
+      image.src = itemImagePath(item);
       return state;
     }
     return null;
@@ -186,9 +198,10 @@ export class QuestManager extends GameObject {
 
   private grantReward(def: QuestDef) {
     if (!def.reward) return;
+    const item = getItemDef(def.reward.itemId);
     const resource = this.resolveRewardResource(def.reward);
-    if (!resource) return;
-    this.inventory.addItem(resource, def.reward.name);
+    if (!resource || !item) return;
+    this.inventory.addItem(resource, item.name, 1, item.id);
   }
 
   interact(id: string, offerText?: string): string {
@@ -207,16 +220,18 @@ export class QuestManager extends GameObject {
             `${objective.label.toLowerCase()} ${objective.current}/${objective.required}`
         )
         .join(", ");
-      return `(${def.giver} still needs ${missing}.)`;
+      const giver = getNpcDef(def.giverNpcId)?.name ?? def.giverNpcId;
+      return `(${giver} still needs ${missing}.)`;
     }
     for (const objective of def.objectives) {
       if (
-        !this.inventory.removeItemsByName(
-          objective.itemNames,
+        !this.inventory.removeItemsByIds(
+          objective.itemIds,
           objective.required
         )
       ) {
-        return `(${def.giver} is not ready to trade yet.)`;
+        const giver = getNpcDef(def.giverNpcId)?.name ?? def.giverNpcId;
+        return `(${giver} is not ready to trade yet.)`;
       }
     }
     this.active.delete(id);

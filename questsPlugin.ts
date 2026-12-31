@@ -2,34 +2,43 @@ import fs from "node:fs";
 import path from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin, ViteDevServer } from "vite";
+import {
+  formatErrors,
+  validateProjectWithOverrides,
+} from "./projectDataLoader.ts";
 
 const QUESTS_FILE = path.resolve(process.cwd(), "src/quests/quests.json");
 const QUESTS_MODULE = path.resolve(process.cwd(), "src/quests/quests.ts");
+const SCHEMA_VERSION = 1;
 
 type QuestObjectiveDef = {
   id: string;
   label: string;
-  itemNames: string[];
+  itemIds: string[];
   required: number;
 };
 
 type QuestRewardDef = {
-  name: string;
-  resource?: string;
-  art?: string;
+  itemId: string;
 };
 
 type QuestDef = {
   id: string;
   title: string;
   description: string;
-  giver: string;
+  giverNpcId: string;
   giverMap?: string;
+  giverObjectId?: string;
   objectives: QuestObjectiveDef[];
   offerText: string;
   turnInText: string;
   completedText: string;
   reward?: QuestRewardDef;
+};
+
+type QuestDocument = {
+  schemaVersion: number;
+  quests: QuestDef[];
 };
 
 function sendJson(res: ServerResponse, status: number, data: unknown) {
@@ -47,8 +56,8 @@ async function readJsonBody(req: IncomingMessage): Promise<unknown> {
   return raw ? JSON.parse(raw) : {};
 }
 
-function isSlug(value: string): boolean {
-  return /^[a-z0-9][a-z0-9_-]{0,63}$/.test(value);
+function isStableId(value: string): boolean {
+  return /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value);
 }
 
 function readText(
@@ -69,6 +78,20 @@ function readText(
   return { value: trimmed };
 }
 
+function readOptionalStableId(
+  value: unknown,
+  field: string
+): { value?: string } | { error: string } {
+  if (value === undefined || value === null) return {};
+  if (typeof value !== "string") return { error: `${field} must be text` };
+  const trimmed = value.trim();
+  if (!trimmed) return {};
+  if (!isStableId(trimmed)) {
+    return { error: `${field} has invalid stable ID characters` };
+  }
+  return { value: trimmed };
+}
+
 function normalizeObjective(
   value: unknown
 ): { objective: QuestObjectiveDef } | { error: string } {
@@ -76,10 +99,10 @@ function normalizeObjective(
     return { error: "Objective must be an object" };
   }
   const raw = value as Record<string, unknown>;
-  if (typeof raw.id !== "string" || !isSlug(raw.id.trim())) {
+  if (typeof raw.id !== "string" || !isStableId(raw.id.trim())) {
     return {
       error:
-        "Objective ID must use lowercase letters, numbers, - or _ (max 64)",
+        "Objective ID must use letters, numbers, ., _, : or - (max 128)",
     };
   }
   const id = raw.id.trim();
@@ -94,32 +117,32 @@ function normalizeObjective(
     return { error: "Objective required count must be a positive whole number" };
   }
   if (
-    !Array.isArray(raw.itemNames) ||
-    raw.itemNames.length < 1 ||
-    raw.itemNames.length > 30
+    !Array.isArray(raw.itemIds) ||
+    raw.itemIds.length < 1 ||
+    raw.itemIds.length > 30
   ) {
-    return { error: "Objective needs 1–30 matching item names" };
+    return { error: "Objective needs 1–30 stable item IDs" };
   }
-  const itemNames: string[] = [];
-  for (const name of raw.itemNames) {
-    if (typeof name !== "string") {
-      return { error: "Objective item names must be text" };
+  const itemIds: string[] = [];
+  for (const itemId of raw.itemIds) {
+    if (typeof itemId !== "string") {
+      return { error: "Objective item IDs must be text" };
     }
-    const trimmed = name.trim();
+    const trimmed = itemId.trim();
     if (!trimmed) continue;
-    if (trimmed.length > 80) {
-      return { error: "Objective item name is too long (max 80 characters)" };
+    if (!isStableId(trimmed)) {
+      return { error: `Objective item ID "${trimmed}" has invalid characters` };
     }
-    itemNames.push(trimmed);
+    itemIds.push(trimmed);
   }
-  if (itemNames.length < 1) {
-    return { error: "Objective needs at least one matching item name" };
+  if (itemIds.length < 1) {
+    return { error: "Objective needs at least one stable item ID" };
   }
   return {
     objective: {
       id,
       label: label.value,
-      itemNames,
+      itemIds,
       required: raw.required,
     },
   };
@@ -133,43 +156,10 @@ function normalizeReward(
     return { error: "Reward must be an object" };
   }
   const raw = value as Record<string, unknown>;
-  const name = readText(raw.name, "Reward item name", 80, true);
-  if ("error" in name) return name;
-  let resource: string | undefined;
-  if (raw.resource !== undefined) {
-    if (typeof raw.resource !== "string") {
-      return { error: "Reward resource key must be text" };
-    }
-    const trimmed = raw.resource.trim();
-    if (trimmed && !/^[A-Za-z0-9_-]{1,64}$/.test(trimmed)) {
-      return { error: "Reward resource key has invalid characters" };
-    }
-    resource = trimmed || undefined;
+  if (typeof raw.itemId !== "string" || !isStableId(raw.itemId.trim())) {
+    return { error: "Reward needs a valid stable itemId" };
   }
-  let art: string | undefined;
-  if (raw.art !== undefined) {
-    if (typeof raw.art !== "string") {
-      return { error: "Reward art name must be text" };
-    }
-    const trimmed = raw.art.trim();
-    if (trimmed && !isSlug(trimmed)) {
-      return {
-        error:
-          "Reward art name must use lowercase letters, numbers, - or _ (max 64)",
-      };
-    }
-    art = trimmed || undefined;
-  }
-  if (!resource && !art) {
-    return { error: "Reward needs a resource key or designer art name" };
-  }
-  return {
-    reward: {
-      name: name.value,
-      ...(resource ? { resource } : {}),
-      ...(art ? { art } : {}),
-    },
-  };
+  return { reward: { itemId: raw.itemId.trim() } };
 }
 
 function normalizeQuest(
@@ -181,29 +171,34 @@ function normalizeQuest(
     return { error: `${prefix}: must be an object` };
   }
   const raw = value as Record<string, unknown>;
-  if (typeof raw.id !== "string" || !isSlug(raw.id.trim())) {
+  if (typeof raw.id !== "string" || !isStableId(raw.id.trim())) {
     return {
-      error: `${prefix}: ID must use lowercase letters, numbers, - or _ (max 64)`,
+      error: `${prefix}: ID must use letters, numbers, ., _, : or - (max 128)`,
     };
   }
   const id = raw.id.trim();
   const title = readText(raw.title, `${prefix}: title`, 160, true);
   if ("error" in title) return title;
-  const giver = readText(raw.giver, `${prefix}: giver`, 80, true);
-  if ("error" in giver) return giver;
-  let giverMap: string | undefined;
-  if (raw.giverMap !== undefined) {
-    if (typeof raw.giverMap !== "string") {
-      return { error: `${prefix}: giver level must be text` };
-    }
-    const trimmed = raw.giverMap.trim();
-    if (trimmed.length > 160) {
-      return {
-        error: `${prefix}: giver level is too long (max 160 characters)`,
-      };
-    }
-    giverMap = trimmed || undefined;
+  const giverNpcId = readText(
+    raw.giverNpcId,
+    `${prefix}: giver NPC ID`,
+    128,
+    true
+  );
+  if ("error" in giverNpcId) return giverNpcId;
+  if (!isStableId(giverNpcId.value)) {
+    return { error: `${prefix}: giver NPC ID has invalid characters` };
   }
+  const giverMap = readOptionalStableId(
+    raw.giverMap,
+    `${prefix}: giver map ID`
+  );
+  if ("error" in giverMap) return giverMap;
+  const giverObjectId = readOptionalStableId(
+    raw.giverObjectId,
+    `${prefix}: giver object ID`
+  );
+  if ("error" in giverObjectId) return giverObjectId;
   const description = readText(
     raw.description,
     `${prefix}: description`,
@@ -265,8 +260,9 @@ function normalizeQuest(
       id,
       title: title.value,
       description: description.value,
-      giver: giver.value,
-      ...(giverMap ? { giverMap } : {}),
+      giverNpcId: giverNpcId.value,
+      ...(giverMap.value ? { giverMap: giverMap.value } : {}),
+      ...(giverObjectId.value ? { giverObjectId: giverObjectId.value } : {}),
       objectives,
       offerText: offerText.value,
       turnInText: turnInText.value,
@@ -299,25 +295,35 @@ function normalizeQuests(
   return { quests };
 }
 
-function readQuests(): QuestDef[] {
-  if (!fs.existsSync(QUESTS_FILE)) return [];
+function readDocument(): QuestDocument {
+  if (!fs.existsSync(QUESTS_FILE)) {
+    return { schemaVersion: SCHEMA_VERSION, quests: [] };
+  }
   try {
     const parsed: unknown = JSON.parse(
       fs.readFileSync(QUESTS_FILE, "utf-8")
     );
-    if (!Array.isArray(parsed)) return [];
-    const result = normalizeQuests(parsed);
-    return "quests" in result ? result.quests : [];
+    const rawQuests = Array.isArray(parsed)
+      ? parsed
+      : parsed && typeof parsed === "object"
+        ? (parsed as { quests?: unknown }).quests
+        : undefined;
+    const result = normalizeQuests(rawQuests);
+    return {
+      schemaVersion: SCHEMA_VERSION,
+      quests: "quests" in result ? result.quests : [],
+    };
   } catch {
-    return [];
+    return { schemaVersion: SCHEMA_VERSION, quests: [] };
   }
 }
 
 function writeQuests(quests: QuestDef[]) {
   fs.mkdirSync(path.dirname(QUESTS_FILE), { recursive: true });
+  const doc: QuestDocument = { schemaVersion: SCHEMA_VERSION, quests };
   fs.writeFileSync(
     QUESTS_FILE,
-    JSON.stringify(quests, null, 2) + "\n",
+    JSON.stringify(doc, null, 2) + "\n",
     "utf-8"
   );
 }
@@ -345,7 +351,7 @@ export function questsPlugin(): Plugin {
 
         try {
           if (req.method === "GET") {
-            sendJson(res, 200, { quests: readQuests() });
+            sendJson(res, 200, readDocument());
             return;
           }
           if (req.method === "PUT" || req.method === "POST") {
@@ -359,10 +365,30 @@ export function questsPlugin(): Plugin {
               sendJson(res, 400, { error: result.error });
               return;
             }
+            const candidate: QuestDocument = {
+              schemaVersion: SCHEMA_VERSION,
+              quests: result.quests,
+            };
+            const validation = await validateProjectWithOverrides({
+              replaceQuests: candidate,
+            });
+            if (validation.errors.length > 0) {
+              sendJson(res, 400, {
+                error:
+                  "Quest validation failed:\n" +
+                  formatErrors(validation.errors),
+                issues: validation.errors,
+              });
+              return;
+            }
             writeQuests(result.quests);
             invalidateFile(server, QUESTS_FILE);
             invalidateFile(server, QUESTS_MODULE);
-            sendJson(res, 200, { ok: true, quests: result.quests });
+            sendJson(res, 200, {
+              ok: true,
+              schemaVersion: SCHEMA_VERSION,
+              quests: result.quests,
+            });
             return;
           }
           sendJson(res, 405, { error: "Method not allowed" });

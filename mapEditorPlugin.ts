@@ -3,6 +3,10 @@ import path from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin, ViteDevServer } from "vite";
 import type { Map } from "./src/levels/types";
+import {
+  formatErrors,
+  validateProjectWithOverrides,
+} from "./projectDataLoader.ts";
 
 const LEVELS_DIR = path.resolve(process.cwd(), "src/levels");
 const SKIP_FILES = new Set(["types.ts", "catalog.ts", "converter.ts"]);
@@ -104,10 +108,15 @@ export function serializeMap(map: Map, file: string): string {
     : "";
 
   const layers = map.layers;
+  const spawns =
+    map.spawns && map.spawns.length > 0
+      ? indent(JSON.stringify(map.spawns, null, 2), 2).trimStart()
+      : "[]";
   return `// Edited with the in-app map editor
 import type { Map } from "${typesImport}";
 
 export const map: Map = {
+  schemaVersion: ${map.schemaVersion},
   id: ${JSON.stringify(map.id)},
   width: ${map.width},
   height: ${map.height},
@@ -119,6 +128,7 @@ export const map: Map = {
     foreground: ${formatNumberArray(layers.foreground)},
     objects: ${indent(JSON.stringify(layers.objects, null, 2), 4).trimStart()},
   },
+  spawns: ${spawns},
   collision: ${collision},${terrain}
   tilesets: ${indent(JSON.stringify(map.tilesets, null, 2), 2).trimStart()},
 };
@@ -328,6 +338,18 @@ export function mapEditorPlugin(): Plugin {
               sendJson(res, 400, { error: "Invalid PNG data URL" });
               return;
             }
+            const validation = await validateProjectWithOverrides({
+              extraPublicFiles: [`/tiles/generated/${source}.png`],
+            });
+            if (validation.errors.length > 0) {
+              sendJson(res, 400, {
+                error:
+                  "Project validation failed; fix these errors before saving tilesets:\n" +
+                  formatErrors(validation.errors),
+                issues: validation.errors,
+              });
+              return;
+            }
             fs.mkdirSync(GENERATED_TILES_DIR, { recursive: true });
             const absImage = path.resolve(GENERATED_TILES_DIR, `${source}.png`);
             if (!absImage.startsWith(GENERATED_TILES_DIR + path.sep)) {
@@ -388,6 +410,21 @@ export function mapEditorPlugin(): Plugin {
             const absPath = path.resolve(LEVELS_DIR, file);
             if (!absPath.startsWith(LEVELS_DIR + path.sep)) {
               sendJson(res, 400, { error: "Invalid map file path" });
+              return;
+            }
+            const mapValidation = await validateProjectWithOverrides({
+              replaceMap: {
+                file: `src/levels/${file}`,
+                map: body.map,
+              },
+            });
+            if (mapValidation.errors.length > 0) {
+              sendJson(res, 400, {
+                error:
+                  "Map validation failed:\n" +
+                  formatErrors(mapValidation.errors),
+                issues: mapValidation.errors,
+              });
               return;
             }
             fs.mkdirSync(path.dirname(absPath), { recursive: true });

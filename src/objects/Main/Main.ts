@@ -16,7 +16,7 @@ import { QuestManager } from "../../quests/QuestManager";
 import { drawQuestLog, drawQuestTracker } from "../../quests/QuestHud";
 import type { GameSnapshot } from "../../save/types";
 
-const COOKING_POT_NAMES = ["Cooking Pot", "cookingPot"];
+const COOKING_POT_ITEM_IDS = ["item.cooking-pot"];
 
 type DialogueState = {
   speaker: string;
@@ -172,8 +172,8 @@ export class Main extends GameObject {
     if (campfire.children.some((child) => child.id === "cooking-pot")) {
       return false;
     }
-    if (this.inventory.countItemsByName(COOKING_POT_NAMES) < 1) return false;
-    if (!this.inventory.removeItemsByName(COOKING_POT_NAMES, 1)) return false;
+    if (this.inventory.countItemsByIds(COOKING_POT_ITEM_IDS) < 1) return false;
+    if (!this.inventory.removeItemsByIds(COOKING_POT_ITEM_IDS, 1)) return false;
     campfire.addChild(createCookingPotSprite());
     return true;
   }

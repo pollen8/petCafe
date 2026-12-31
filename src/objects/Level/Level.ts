@@ -72,6 +72,10 @@ export class Level extends GameObject {
           typeof item.targetMap === "string" && item.targetMap
             ? {
                 mapId: item.targetMap,
+                spawnId:
+                  typeof item.targetSpawn === "string"
+                    ? item.targetSpawn
+                    : undefined,
                 x:
                   typeof item.targetX === "number" ? item.targetX : undefined,
                 y:
@@ -90,7 +94,8 @@ export class Level extends GameObject {
         addMapObject(
           new Rod(
             gridCells(Math.floor(item.x / 16)),
-            gridCells(Math.floor(item.y / 16))
+            gridCells(Math.floor(item.y / 16)),
+            item.itemId
           )
         );
       }
@@ -99,7 +104,7 @@ export class Level extends GameObject {
           new Pickup(
             Math.floor(item.x),
             Math.floor(item.y),
-            item.resource ?? "rod",
+            item.itemId ?? item.resource ?? "item.rod",
             item.name,
             item.width || 16,
             item.height || 16,
@@ -123,7 +128,7 @@ export class Level extends GameObject {
           new NPC(
             gridCells(Math.floor(item.x / 16)),
             gridCells(Math.floor(item.y / 16)),
-            item.variant,
+            item.npcId ?? item.variant ?? "npc.knight",
             item.dialogue,
             item.questId,
             item.art
@@ -133,7 +138,8 @@ export class Level extends GameObject {
                   width: item.width || 32,
                   height: item.height || 32,
                 }
-              : undefined
+              : undefined,
+            item.dialogueId
           )
         );
       }
@@ -209,19 +215,29 @@ export class Level extends GameObject {
     }
   }
 
+  private resolveSpawn(
+    map: Map,
+    target: ExitPortalTarget
+  ): { x: number; y: number } | null {
+    if (target.spawnId) {
+      const spawn = map.spawns.find((entry) => entry.id === target.spawnId);
+      if (spawn) return { x: spawn.x, y: spawn.y };
+      console.warn(
+        `Spawn "${target.spawnId}" was not found on map "${map.id}"`
+      );
+    }
+    if (typeof target.x === "number" && typeof target.y === "number") {
+      return { x: target.x, y: target.y };
+    }
+    return null;
+  }
+
   private async followPortal(target: ExitPortalTarget) {
-    const spawnX =
-      typeof target.x === "number"
-        ? gridCells(Math.floor(target.x / 16))
-        : undefined;
-    const spawnY =
-      typeof target.y === "number"
-        ? gridCells(Math.floor(target.y / 16))
-        : undefined;
+    const currentSpawn = this.resolveSpawn(this.map, target);
     if (target.mapId === this.map.id) {
       const hero = this.getHero();
-      if (hero && spawnX !== undefined && spawnY !== undefined) {
-        hero.teleport(spawnX, spawnY);
+      if (hero && currentSpawn) {
+        hero.teleport(currentSpawn.x, currentSpawn.y);
         return;
       }
     }
@@ -231,12 +247,10 @@ export class Level extends GameObject {
       console.warn(`Portal target map "${target.mapId}" was not found`);
       return;
     }
+    const spawn = this.resolveSpawn(targetMap, target);
     const nextLevel = new Level({
       map: targetMap,
-      heroPosition:
-        spawnX !== undefined && spawnY !== undefined
-          ? new Vector2(spawnX, spawnY)
-          : undefined,
+      heroPosition: spawn ? new Vector2(spawn.x, spawn.y) : undefined,
     });
     events.emit("CHANGE_LEVEL", nextLevel);
   }

@@ -6,6 +6,7 @@ import { Vector2 } from "../../Vector2";
 
 export type ExitPortalTarget = {
   mapId: string;
+  spawnId?: string;
   x?: number;
   y?: number;
 };

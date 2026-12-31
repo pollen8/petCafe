@@ -1,4 +1,5 @@
-import { GENERATED_TILESETS } from "./generatedTilesets";
+import { GENERATED_TILESETS } from "./generatedTilesets.ts";
+import { getItemDef, getNpcDef, itemImagePath } from "../gameData/index.ts";
 
 export { GENERATED_TILESETS };
 
@@ -27,10 +28,14 @@ export type PlaceableDef = {
   key: string;
   /** Written to MapObject.type */
   type: string;
-  /** Written to MapObject.variant (NPC) */
+  /** Written to MapObject.variant (NPC legacy visual variant) */
   variant?: string;
-  /** Written to MapObject.resource (Pickup) */
+  /** Written to MapObject.resource (built-in Pickup resource) */
   resource?: string;
+  /** Stable item ID written to MapObject.itemId for pickups */
+  itemId?: string;
+  /** Stable NPC ID written to MapObject.npcId */
+  npcId?: string;
   /** Default MapObject.name */
   name: string;
   label: string;
@@ -177,6 +182,7 @@ export const PLACEABLES: PlaceableDef[] = [
   {
     key: "Rod",
     type: "Rod",
+    itemId: "item.rod",
     name: "Rod",
     label: "Rod (pickup)",
     image: "/sprites/rod.png",
@@ -195,6 +201,7 @@ export const PLACEABLES: PlaceableDef[] = [
     key: "Pickup:box",
     type: "Pickup",
     resource: "box",
+    itemId: "item.box",
     name: "Box",
     label: "Pickup: Box",
     image: "/Box.png",
@@ -213,6 +220,7 @@ export const PLACEABLES: PlaceableDef[] = [
     key: "Pickup:octopus",
     type: "Pickup",
     resource: "octopus",
+    itemId: "item.octopus",
     name: "Octopus",
     label: "Pickup: Octopus",
     image: "/Octopus.png",
@@ -231,6 +239,7 @@ export const PLACEABLES: PlaceableDef[] = [
     key: "Pickup:cookingPot",
     type: "Pickup",
     resource: "cookingPot",
+    itemId: "item.cooking-pot",
     name: "Cooking Pot",
     label: "Pickup: Cooking Pot",
     image: "/CookingPot.png",
@@ -249,6 +258,7 @@ export const PLACEABLES: PlaceableDef[] = [
     key: "Pickup:portal",
     type: "Pickup",
     resource: "portal",
+    itemId: "item.portal",
     name: "Portal",
     label: "Pickup: Portal",
     image: "/Portal.png",
@@ -267,6 +277,7 @@ export const PLACEABLES: PlaceableDef[] = [
     key: "Pickup:shop",
     type: "Pickup",
     resource: "shop",
+    itemId: "item.shop",
     name: "Shop",
     label: "Pickup: Shop",
     image: "/Shop.png",
@@ -285,6 +296,7 @@ export const PLACEABLES: PlaceableDef[] = [
     key: "Pickup:storage",
     type: "Pickup",
     resource: "storage",
+    itemId: "item.storage",
     name: "Storage",
     label: "Pickup: Storage",
     image: "/Storage.png",
@@ -303,6 +315,7 @@ export const PLACEABLES: PlaceableDef[] = [
     key: "Pickup:frame",
     type: "Pickup",
     resource: "frame",
+    itemId: "item.frame",
     name: "Frame",
     label: "Pickup: Frame",
     image: "/frame.png",
@@ -321,6 +334,7 @@ export const PLACEABLES: PlaceableDef[] = [
     key: "Pickup:stone",
     type: "Pickup",
     resource: "stone",
+    itemId: "item.stone",
     name: "Stone",
     label: "Pickup: Stone",
     image: "/stone.png",
@@ -356,6 +370,7 @@ export const PLACEABLES: PlaceableDef[] = [
     key: "NPC:knight",
     type: "NPC",
     variant: "knight",
+    npcId: "npc.knight",
     name: "Knight",
     label: "NPC: Knight",
     image: "/sprites/knight-sheet-1.png",
@@ -374,6 +389,7 @@ export const PLACEABLES: PlaceableDef[] = [
     key: "NPC:bunny",
     type: "NPC",
     variant: "bunny",
+    npcId: "npc.bunny",
     name: "Bunny",
     label: "NPC: Bunny",
     image: "/sprites/bunny.png",
@@ -392,6 +408,7 @@ export const PLACEABLES: PlaceableDef[] = [
     key: "NPC:bobin",
     type: "NPC",
     variant: "bobin",
+    npcId: "npc.bobin",
     name: "Bobin",
     label: "NPC: Bobin",
     image: "/sprites/bobin.png",
@@ -417,12 +434,14 @@ export function makeArtPlaceable(args: {
   width?: number;
   height?: number;
   type?: string;
+  itemId?: string;
+  npcId?: string;
 }): PlaceableDef {
   const width = Math.max(1, Math.round(args.width ?? 16));
   const height = Math.max(1, Math.round(args.height ?? 16));
   const type = args.type ?? "Sprite";
   const name = args.name || args.art;
-  return {
+  const def: PlaceableDef = {
     key: `Art:${type}:${args.art}`,
     type,
     name,
@@ -445,6 +464,13 @@ export function makeArtPlaceable(args: {
     height,
     art: args.art,
   };
+  if (type === "Pickup") {
+    def.itemId = args.itemId ?? `item.custom.${args.art}`;
+  }
+  if (type === "NPC") {
+    def.npcId = args.npcId ?? `npc.custom.${args.art}`;
+  }
+  return def;
 }
 
 /** Match a map object back to its placeable definition for drawing/hit-testing */
@@ -456,7 +482,62 @@ export const findPlaceableForObject = (obj: {
   name?: string;
   width?: number;
   height?: number;
+  itemId?: string;
+  npcId?: string;
 }) => {
+  if (obj.itemId) {
+    const byItem = PLACEABLES.find((p) => p.itemId === obj.itemId);
+    if (byItem) return byItem;
+    const item = getItemDef(obj.itemId);
+    if (item) {
+      if (item.art) {
+        return makeArtPlaceable({
+          art: item.art,
+          name: item.name,
+          width: obj.width ?? 32,
+          height: obj.height ?? 32,
+          type: "Pickup",
+          itemId: item.id,
+        });
+      }
+      const image = itemImagePath(item);
+      const fallback = PLACEABLES.find((p) => p.type === "Pickup");
+      if (fallback) return { ...fallback, image };
+    }
+    if (obj.itemId.startsWith("item.custom.") && obj.art) {
+      return makeArtPlaceable({
+        art: obj.art,
+        name: obj.name,
+        width: obj.width,
+        height: obj.height,
+        type: "Pickup",
+      });
+    }
+  }
+  if (obj.npcId) {
+    const byNpc = PLACEABLES.find((p) => p.npcId === obj.npcId);
+    if (byNpc) return byNpc;
+    const npc = getNpcDef(obj.npcId);
+    if (npc?.art) {
+      return makeArtPlaceable({
+        art: npc.art,
+        name: npc.name,
+        width: npc.width,
+        height: npc.height,
+        type: "NPC",
+        npcId: npc.id,
+      });
+    }
+    if (obj.npcId.startsWith("npc.custom.") && obj.art) {
+      return makeArtPlaceable({
+        art: obj.art,
+        name: obj.name,
+        width: obj.width,
+        height: obj.height,
+        type: "NPC",
+      });
+    }
+  }
   if (obj.art) {
     return makeArtPlaceable({
       art: obj.art,

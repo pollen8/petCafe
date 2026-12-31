@@ -18,7 +18,24 @@
       "#29adff",
       "#83769c",
       "#ff77a8",
-      "#ffccaa"
+      "#ffccaa",
+      "#4e0e0e",
+      "#c6a1d3",
+      "#a784b3",
+      "#9edaff",
+      "#6193b3",
+      "#c9c9c9",
+      "#8a3ad9",
+      "#b56bff",
+      "#a366e1",
+      "#c48aff",
+      "#ffebe0",
+      "#733e21",
+      "#055233",
+      "#a59c92",
+      "#dbc800",
+      "#fffbcc",
+      "#f6c6e8"
     ]
   },
   {
@@ -73,6 +90,35 @@
       "#e6d6a4",
       "#f6e8bc",
       "#ffffff"
+    ]
+  },
+  {
+    "id": "new-palette",
+    "name": "New palette",
+    "colors": [
+      "#1a1c2c",
+      "#ffffff",
+      "#000000",
+      "#2a379d",
+      "#0c1450"
+    ]
+  },
+  {
+    "id": "forest-colours",
+    "name": "forest colours",
+    "colors": [
+      "#573632",
+      "#472c29",
+      "#53322d",
+      "#3e211e",
+      "#331c19",
+      "#0a0605",
+      "#6cbc92",
+      "#4ade90",
+      "#1ea45d",
+      "#115f36",
+      "#9dc8b1",
+      "#3cb474"
     ]
   }
 ]

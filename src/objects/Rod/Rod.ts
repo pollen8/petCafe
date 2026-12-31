@@ -1,15 +1,18 @@
 import { events } from "../../Events";
 import { GameObject } from "../../GameObject";
+import { getItemDef } from "../../gameData";
 import { resoures } from "../../Resources";
 import { Sprite } from "../../Sprite";
 import { Vector2 } from "../../Vector2";
 
 export class Rod extends GameObject {
   private body: GameObject;
-  constructor(x: number, y: number) {
+  private readonly itemId: string;
+  constructor(x: number, y: number, itemId = "item.rod") {
     super({
       position: new Vector2(x, y),
     });
+    this.itemId = getItemDef(itemId)?.id ?? "item.rod";
 
     this.body = new Sprite({
       resource: resoures.images.rod,
@@ -37,7 +40,8 @@ export class Rod extends GameObject {
     events.emit("HERO_PICKS_UP_ITEM", {
       image: resoures.images.rod,
       position: this.position,
-      name: "Rod",
+      name: getItemDef(this.itemId)?.name ?? "Rod",
+      itemId: this.itemId,
     });
   }
 }

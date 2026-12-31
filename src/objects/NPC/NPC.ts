@@ -1,6 +1,12 @@
 import { Animations } from "../../Animations";
 import { FrameIndexPattern } from "../../FrameIndexPattern";
 import { GameObject } from "../../GameObject";
+import {
+  getAnimationDef,
+  getDialogueNode,
+  getNpcDef,
+  type NpcDef,
+} from "../../gameData";
 import type { AnimationConfig } from "../Hero/heroAnimations";
 import { resoures, type ResourceState } from "../../Resources";
 import { Sprite } from "../../Sprite";
@@ -44,110 +50,57 @@ const VARIANTS: Record<string, NpcVariant> = {
   },
 };
 
-const NPC_DIALOGUE: Record<string, { name: string; phrases: string[] }> = {
-  knight: {
-    name: "Knight",
-    phrases: [
-      "Halt, traveler. The forest roads are restless tonight.",
-      "Mind the old ruins beyond the ridge — they are not empty.",
-      "I have kept watch here for a hundred moons. Or was it three?",
-      "Even a small bunny can be a giant's equal. Stay sharp.",
-      "Bring me a sturdy blade and I will tell you where the cave lies.",
-    ],
-  },
-  bunny: {
-    name: "Bunny",
-    phrases: [
-      "*twitch* ...did you hear a carrot?",
-      "The burrow is cozy, but the meadow is calling!",
-      "Hop twice if you want to be friends!",
-      "*nibbles clover* ...you did not see that.",
-      "I saw something shiny near the water!",
-    ],
-  },
-  bobin: {
-    name: "Bobin",
-    phrases: [
-      "Bobin likes shiny things. Bobin also likes naps.",
-      "You walk quiet for a big two-legs.",
-      "The moss remembers every footstep. Be polite to it.",
-      "Trade you a secret for a snack?",
-      "Watch the corners of the world — that is where doors hide.",
-    ],
-  },
-};
-
-const CUSTOM_NPC_PHRASES = [
-  "Hello there, traveler!",
-  "It's a nice day for an adventure.",
-  "Have you explored the paths nearby?",
-  "I heard something rustling in the distance.",
-  "Safe travels, two-legs.",
-];
-
-const makeLoopAnimation = (
-  frameCount: number,
-  frameDuration = 100
-): AnimationConfig => ({
-  duration: frameCount * frameDuration,
-  frames: Array.from({ length: frameCount }, (_, i) => ({
-    time: i * frameDuration,
-    frame: i,
-  })),
-});
-
-type CustomNpcConfig = {
-  art: string;
-  name?: string;
-  width?: number;
-  height?: number;
-};
-
-function customArtResource(art: string): ResourceState {
-  const image = new Image();
-  const resource: ResourceState = { image, isLoaded: false };
-  image.onload = () => {
-    resource.isLoaded = true;
+function animationFromId(id: string | undefined): AnimationConfig | undefined {
+  const def = getAnimationDef(id);
+  if (!def) return undefined;
+  return {
+    duration: def.duration,
+    frames: def.frames.map((frame) => ({ ...frame })),
   };
-  image.onerror = () => {
-    console.warn(`Custom NPC image failed to load: /art/${art}.png`);
-  };
-  image.src = `/art/${encodeURIComponent(art)}.png`;
-  return resource;
 }
 
 export class NPC extends GameObject {
+  public readonly npcId: string;
   public readonly variant: string;
   public readonly customDialogue?: string;
+  public readonly dialogueId?: string;
   public readonly questId?: string;
   public readonly art?: string;
   private readonly customName?: string;
+  private readonly npcDef?: NpcDef;
   private readonly config: NpcVariant;
+  private readonly animationConfig?: AnimationConfig;
 
   constructor(
     x: number,
     y: number,
-    variant = "knight",
+    npcId = "npc.knight",
     customDialogue?: string,
     questId?: string,
-    custom?: CustomNpcConfig
+    custom?: CustomNpcConfig,
+    dialogueId?: string
   ) {
     super({
       position: new Vector2(x, y),
     });
 
     this.isSolid = true;
+    this.npcId = npcId;
     this.customDialogue = customDialogue || undefined;
+    this.dialogueId = dialogueId || undefined;
     this.questId = questId || undefined;
 
-    if (custom?.art) {
-      const width = Math.max(1, Math.round(custom.width ?? 32));
-      const height = Math.max(1, Math.round(custom.height ?? 32));
-      this.variant = "custom";
-      this.art = custom.art;
-      this.customName = custom.name?.trim() || custom.art;
+    const npcDef = custom?.art ? undefined : getNpcDef(npcId);
+    this.npcDef = npcDef;
+    const customArt = custom?.art ?? npcDef?.art;
+    if (customArt) {
+      const width = Math.max(1, Math.round(custom?.width ?? npcDef?.width ?? 32));
+      const height = Math.max(1, Math.round(custom?.height ?? npcDef?.height ?? 32));
+      this.variant = npcDef?.variant ?? "custom";
+      this.art = customArt;
+      this.customName = npcDef?.name ?? custom?.name?.trim() ?? customArt;
       this.config = {
-        resource: "custom",
+        resource: npcDef?.resourceKey ?? "custom",
         frameSize: new Vector2(width, height),
         hFrames: 1,
         offset: new Vector2(
@@ -161,10 +114,12 @@ export class NPC extends GameObject {
         animated: false,
       };
     } else {
+      const variant = npcDef?.variant ?? "knight";
       this.variant = VARIANTS[variant] ? variant : "knight";
       this.config = VARIANTS[this.variant];
     }
     const config = this.config;
+    this.animationConfig = animationFromId(npcDef?.animationId);
 
     const shadow = new Sprite({
       resource: resoures.images.shadow,
@@ -172,21 +127,21 @@ export class NPC extends GameObject {
       position: config.shadowOffset.duplicate(),
     });
 
+    const resource =
+      this.art && config.resource === "custom"
+        ? customArtResource(this.art)
+        : resoures.images[config.resource];
     const body = new Sprite({
       frameSize: config.frameSize,
       hFrames: config.hFrames,
-      resource:
-        this.art && config.resource === "custom"
-          ? customArtResource(this.art)
-          : resoures.images[config.resource],
+      resource,
       position: config.offset.duplicate(),
-      animations: config.animated
-        ? new Animations({
-            walk: new FrameIndexPattern(
-              makeLoopAnimation(config.hFrames)
-            ),
-          })
-        : undefined,
+      animations:
+        config.animated && this.animationConfig
+          ? new Animations({
+              walk: new FrameIndexPattern(this.animationConfig),
+            })
+          : undefined,
     });
 
     body.addChild(shadow);
@@ -195,9 +150,9 @@ export class NPC extends GameObject {
 
   get displayName(): string {
     return (
+      this.npcDef?.name ??
       this.customName ??
-      NPC_DIALOGUE[this.variant]?.name ??
-      this.variant
+      this.npcId.replace(/^npc\./, "").replace(/[.-]+/g, " ")
     );
   }
 
@@ -218,10 +173,24 @@ export class NPC extends GameObject {
 
   randomPhrase(): string {
     if (this.customDialogue) return this.customDialogue;
-    const phrases =
-      this.art
-        ? CUSTOM_NPC_PHRASES
-        : NPC_DIALOGUE[this.variant]?.phrases ?? NPC_DIALOGUE.knight.phrases;
-    return phrases[Math.floor(Math.random() * phrases.length)];
+    if (this.dialogueId) {
+      const node = getDialogueNode(this.dialogueId);
+      if (node) return node.text;
+    }
+    if (this.art && !this.npcDef) {
+      return CUSTOM_NPC_PHRASES[
+        Math.floor(Math.random() * CUSTOM_NPC_PHRASES.length)
+      ];
+    }
+    const nodeIds = this.npcDef?.dialogueIds ?? [];
+    const nodes = nodeIds
+      .map((id) => getDialogueNode(id))
+      .filter((node): node is NonNullable<typeof node> => Boolean(node));
+    if (nodes.length > 0) {
+      return nodes[Math.floor(Math.random() * nodes.length)].text;
+    }
+    return CUSTOM_NPC_PHRASES[
+      Math.floor(Math.random() * CUSTOM_NPC_PHRASES.length)
+    ];
   }
 }
