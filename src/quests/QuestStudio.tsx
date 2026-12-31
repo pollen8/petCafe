@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { PLACEABLES } from "../levels/catalog";
+import type { MapObject } from "../levels/types";
 import { fetchArtList, type ArtEntry } from "../designer/api";
+import { fetchMaps, type MapFileEntry } from "../editor/api";
 import { AppBrand } from "../ui/AppBrand";
 import { Modal } from "../ui/Modal";
 import { TopRightLogo } from "../ui/TopRightLogo";
@@ -36,7 +38,32 @@ const BUILTIN_REWARD_OPTIONS: RewardOption[] = PLACEABLES.filter(
   name: placeable.name,
   image: placeable.image,
   note: `Built-in resource · ${placeable.resource}`,
-}));const QUEST_ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+}));
+
+const QUEST_ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+
+type LevelNpc = {
+  object: MapObject;
+  index: number;
+};
+
+function levelNpcs(entry: MapFileEntry): LevelNpc[] {
+  return entry.map.layers.objects
+    .map((object, index) => ({ object, index }))
+    .filter(({ object }) => object.type === "NPC");
+}
+
+function npcImage(variant: string | undefined, name: string): string {
+  const normalizedVariant = variant?.toLowerCase();
+  const normalizedName = name.toLowerCase();
+  const placeable = PLACEABLES.find(
+    (item) =>
+      item.type === "NPC" &&
+      ((normalizedVariant && item.variant === normalizedVariant) ||
+        item.name.toLowerCase() === normalizedName)
+  );
+  return placeable?.image ?? "";
+}
 
 function slugify(value: string): string {
   return value
@@ -70,11 +97,13 @@ function cleanQuest(quest: QuestDef): QuestDef {
       };
     }
   }
+  const giverMap = (quest.giverMap ?? "").trim() || undefined;
   return {
     ...quest,
     id: quest.id.trim(),
     title: quest.title.trim(),
     giver: quest.giver.trim(),
+    ...(giverMap ? { giverMap } : { giverMap: undefined }),
     description: quest.description.trim(),
     offerText: quest.offerText.trim(),
     turnInText: quest.turnInText.trim(),
@@ -189,6 +218,12 @@ export function QuestStudio() {
   const [designerArt, setDesignerArt] = useState<ArtEntry[]>([]);
   const [artLoading, setArtLoading] = useState(true);
   const [artError, setArtError] = useState("");
+  const [giverPickerOpen, setGiverPickerOpen] = useState(false);
+  const [giverLevelId, setGiverLevelId] = useState("");
+  const [npcSearch, setNpcSearch] = useState("");
+  const [maps, setMaps] = useState<MapFileEntry[]>([]);
+  const [mapsLoading, setMapsLoading] = useState(true);
+  const [mapsError, setMapsError] = useState("");
 
   const dirty = JSON.stringify(quests) !== JSON.stringify(savedQuests);
   const selectedQuest = selected !== null ? quests[selected] ?? null : null;
@@ -236,6 +271,42 @@ export function QuestStudio() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    setMapsLoading(true);
+    fetchMaps()
+      .then((entries) => {
+        if (cancelled) return;
+        setMaps(entries);
+        setMapsError("");
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setMapsError(err instanceof Error ? err.message : "Failed to load maps");
+      })
+      .finally(() => {
+        if (!cancelled) setMapsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!giverPickerOpen || giverLevelId || maps.length === 0 || !selectedQuest) {
+      return;
+    }
+    const match = maps.find((entry) =>
+      entry.map.layers.objects.some(
+        (object) => object.type === "NPC" && object.name === selectedQuest.giver
+      )
+    );
+    const firstWithNpc = maps.find((entry) =>
+      entry.map.layers.objects.some((object) => object.type === "NPC")
+    );
+    setGiverLevelId(match?.id ?? firstWithNpc?.id ?? maps[0]?.id ?? "");
+  }, [giverPickerOpen, giverLevelId, maps, selectedQuest]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -377,6 +448,58 @@ export function QuestStudio() {
         (_, index) => index !== objectiveIndex
       ),
     });
+  }
+
+  const sortedGiverMaps = [...maps].sort((a, b) => a.id.localeCompare(b.id));
+  const currentGiverLevel =
+    sortedGiverMaps.find((entry) => entry.id === giverLevelId) ?? null;
+  const currentLevelNpcs = currentGiverLevel
+    ? levelNpcs(currentGiverLevel)
+    : [];
+  const npcQuery = npcSearch.trim().toLowerCase();
+  const filteredLevelNpcs = currentLevelNpcs.filter(({ object }) => {
+    if (!npcQuery) return true;
+    return [object.name, object.variant ?? "", object.questId ?? ""].some(
+      (value) => value.toLowerCase().includes(npcQuery)
+    );
+  });
+  const selectedGiverImage = (() => {
+    if (!selectedQuest) return "";
+    const level = maps.find((entry) => entry.id === selectedQuest.giverMap);
+    const npc = level?.map.layers.objects.find(
+      (object) =>
+        object.type === "NPC" && object.name === selectedQuest.giver
+    );
+    if (npc) return npcImage(npc.variant, npc.name);
+    return npcImage(undefined, selectedQuest.giver);
+  })();
+
+  function openGiverPicker() {
+    if (!selectedQuest) return;
+    setNpcSearch("");
+    let levelId = selectedQuest.giverMap ?? "";
+    if (!maps.some((entry) => entry.id === levelId)) {
+      const match = maps.find((entry) =>
+        entry.map.layers.objects.some(
+          (object) =>
+            object.type === "NPC" && object.name === selectedQuest.giver
+        )
+      );
+      const firstWithNpc = maps.find((entry) =>
+        entry.map.layers.objects.some((object) => object.type === "NPC")
+      );
+      levelId = match?.id ?? firstWithNpc?.id ?? maps[0]?.id ?? "";
+    }
+    setGiverLevelId(levelId);
+    setGiverPickerOpen(true);
+  }
+
+  function chooseGiver(entry: MapFileEntry, npc: MapObject) {
+    updateSelectedQuest({
+      giver: npc.name || npc.variant || "NPC",
+      giverMap: entry.id,
+    });
+    setGiverPickerOpen(false);
   }
 
   const designerRewardOptions: RewardOption[] = designerArt.map((item) => ({
@@ -644,15 +767,37 @@ export function QuestStudio() {
                       Lowercase letters, numbers, - or _
                     </span>
                   </label>
-                  <label className="quests-field">
-                    Giver
-                    <input
-                      value={selectedQuest.giver}
-                      onChange={(e) =>
-                        updateSelectedQuest({ giver: e.target.value })
-                      }
-                    />
-                  </label>
+                  <div className="quests-field">
+                    <span>Giver</span>
+                    <button
+                      type="button"
+                      className="quests-resource-picker quests-giver-picker"
+                      onClick={openGiverPicker}
+                    >
+                      {selectedGiverImage ? (
+                        <img
+                          className="quests-resource-picker-img"
+                          src={selectedGiverImage}
+                          alt=""
+                        />
+                      ) : null}
+                      <span className="quests-resource-picker-text">
+                        <strong>
+                          {selectedQuest.giver || "Choose a quest giver…"}
+                        </strong>
+                        <small>
+                          {selectedQuest.giver
+                            ? selectedQuest.giverMap
+                              ? `Level · ${selectedQuest.giverMap}`
+                              : "No level selected"
+                            : "Pick a level and NPC"}
+                        </small>
+                      </span>
+                    </button>
+                    <span className="quests-hint">
+                      Select the level and NPC that gives this quest.
+                    </span>
+                  </div>
                 </div>
                 <label className="quests-field">
                   Title
@@ -859,6 +1004,140 @@ export function QuestStudio() {
           )}
         </main>
       </div>
+      {giverPickerOpen && (
+        <Modal
+          title="Choose quest giver"
+          className="quests-giver-modal"
+          onClose={() => setGiverPickerOpen(false)}
+          footer={
+            <button
+              className="ui-modal-btn"
+              onClick={() => setGiverPickerOpen(false)}
+            >
+              Cancel
+            </button>
+          }
+        >
+          {mapsError && (
+            <p className="quests-hint">
+              Could not load levels: {mapsError}
+            </p>
+          )}
+          {mapsLoading ? (
+            <p className="quests-resource-empty">Loading levels…</p>
+          ) : sortedGiverMaps.length === 0 ? (
+            <p className="quests-resource-empty">No levels found.</p>
+          ) : (
+            <div className="quests-giver-layout">
+              <div
+                className="quests-giver-levels"
+                role="listbox"
+                aria-label="Levels"
+              >
+                {sortedGiverMaps.map((entry) => {
+                  const npcs = levelNpcs(entry);
+                  const active = entry.id === giverLevelId;
+                  return (
+                    <button
+                      key={`${entry.id}:${entry.file}`}
+                      type="button"
+                      role="option"
+                      aria-selected={active}
+                      className={`quests-giver-level${
+                        active ? " active" : ""
+                      }`}
+                      onClick={() => {
+                        setGiverLevelId(entry.id);
+                        setNpcSearch("");
+                      }}
+                    >
+                      <strong>{entry.id}</strong>
+                      <span>{entry.file}</span>
+                      <small>
+                        {npcs.length} NPC{npcs.length === 1 ? "" : "s"}
+                      </small>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="quests-giver-npcs">
+                <input
+                  autoFocus
+                  type="search"
+                  className="quests-resource-search"
+                  placeholder="Search NPCs on this level…"
+                  value={npcSearch}
+                  onChange={(e) => setNpcSearch(e.target.value)}
+                  aria-label="Search NPCs"
+                />
+                {!currentGiverLevel ? (
+                  <p className="quests-resource-empty">
+                    Choose a level on the left.
+                  </p>
+                ) : filteredLevelNpcs.length === 0 ? (
+                  <p className="quests-resource-empty">
+                    {currentLevelNpcs.length === 0
+                      ? "This level has no NPCs."
+                      : "No NPCs match your search."}
+                  </p>
+                ) : (
+                  <div
+                    className="quests-giver-grid"
+                    role="listbox"
+                    aria-label="NPCs"
+                  >
+                    {filteredLevelNpcs.map(({ object }) => {
+                      const selected =
+                        selectedQuest?.giverMap === currentGiverLevel.id &&
+                        selectedQuest?.giver === object.name;
+                      const image = npcImage(object.variant, object.name);
+                      return (
+                        <button
+                          key={`${object.name}:${object.variant ?? ""}:${object.x}:${object.y}`}
+                          type="button"
+                          role="option"
+                          aria-selected={selected}
+                          className={`quests-giver-card${
+                            selected ? " selected" : ""
+                          }`}
+                          onClick={() =>
+                            chooseGiver(currentGiverLevel, object)
+                          }
+                        >
+                          <span className="quests-giver-thumb">
+                            {image ? (
+                              <img src={image} alt="" />
+                            ) : (
+                              <span>
+                                {(object.name || object.variant || "N")
+                                  .charAt(0)
+                                  .toUpperCase()}
+                              </span>
+                            )}
+                          </span>
+                          <span className="quests-giver-name">
+                            {object.name || object.variant || "NPC"}
+                          </span>
+                          <span className="quests-resource-key">
+                            {object.variant ?? "npc"} ·{" "}
+                            {Math.round(object.x / 16)},
+                            {Math.round(object.y / 16)}
+                          </span>
+                          {object.questId && (
+                            <span className="quests-giver-quest">
+                              Quest · {object.questId}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </Modal>
+      )}
       {rewardPickerOpen && (
         <Modal
           title="Choose reward resource"

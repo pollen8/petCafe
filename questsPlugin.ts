@@ -24,6 +24,7 @@ type QuestDef = {
   title: string;
   description: string;
   giver: string;
+  giverMap?: string;
   objectives: QuestObjectiveDef[];
   offerText: string;
   turnInText: string;
@@ -190,6 +191,19 @@ function normalizeQuest(
   if ("error" in title) return title;
   const giver = readText(raw.giver, `${prefix}: giver`, 80, true);
   if ("error" in giver) return giver;
+  let giverMap: string | undefined;
+  if (raw.giverMap !== undefined) {
+    if (typeof raw.giverMap !== "string") {
+      return { error: `${prefix}: giver level must be text` };
+    }
+    const trimmed = raw.giverMap.trim();
+    if (trimmed.length > 160) {
+      return {
+        error: `${prefix}: giver level is too long (max 160 characters)`,
+      };
+    }
+    giverMap = trimmed || undefined;
+  }
   const description = readText(
     raw.description,
     `${prefix}: description`,
@@ -252,6 +266,7 @@ function normalizeQuest(
       title: title.value,
       description: description.value,
       giver: giver.value,
+      ...(giverMap ? { giverMap } : {}),
       objectives,
       offerText: offerText.value,
       turnInText: turnInText.value,

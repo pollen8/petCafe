@@ -32,6 +32,7 @@
     "reward": {
       "name": "Cooking Pot",
       "resource": "cookingPot"
-    }
+    },
+    "giverMap": "beach"
   }
 ]

@@ -21,6 +21,8 @@ export type QuestDef = {
   title: string;
   description: string;
   giver: string;
+  /** Map id of the level where the giver NPC lives */
+  giverMap?: string;
   objectives: QuestObjectiveDef[];
   offerText: string;
   turnInText: string;
