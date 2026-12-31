@@ -7,10 +7,11 @@ import { Vector2 } from "../../Vector2";
  * designer art works without rebuilding a resource manifest.
  */
 export class ArtObject extends GameObject {
+  public readonly art: string;
   private readonly image = new Image();
   private loaded = false;
-  private readonly width: number;
-  private readonly height: number;
+  public readonly width: number;
+  public readonly height: number;
 
   constructor(
     x: number,
@@ -26,6 +27,7 @@ export class ArtObject extends GameObject {
     super({
       position: new Vector2(x + offsetX, y + offsetY),
     });
+    this.art = art;
     this.width = w;
     this.height = h;
     this.image.onload = () => {

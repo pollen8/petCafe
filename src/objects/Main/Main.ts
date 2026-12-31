@@ -2,14 +2,19 @@ import { Camera } from "../../Camera";
 import { events } from "../../Events";
 import { GameObject } from "../../GameObject";
 import { Input } from "../../Input";
-import type { Vector2 } from "../../Vector2";
+import { Vector2 } from "../../Vector2";
 import { Mouse } from "../../Mouse";
+import { resoures } from "../../Resources";
+import { Sprite } from "../../Sprite";
+import { ArtObject } from "../ArtObject/ArtObject";
 import { Inventory } from "../Inventory/Inventory";
 import type { Level } from "../Level/Level";
 import { Hero } from "../Hero/Hero";
 import { NPC } from "../NPC/NPC";
 import { QuestManager } from "../../quests/QuestManager";
 import { drawQuestLog, drawQuestTracker } from "../../quests/QuestHud";
+
+const COOKING_POT_NAMES = ["Cooking Pot", "cookingPot"];
 
 type DialogueState = {
   speaker: string;
@@ -74,13 +79,50 @@ export class Main extends GameObject {
     const hero = this.level?.getHero();
     if (!hero) return;
     const npc = this.findAdjacentNpc(hero);
-    if (!npc) return;
-    this.dialogue = {
-      speaker: npc.displayName,
-      text: npc.questId
-        ? this.questManager.interact(npc.questId, npc.customDialogue)
-        : npc.randomPhrase(),
-    };
+    if (npc) {
+      this.dialogue = {
+        speaker: npc.displayName,
+        text: npc.questId
+          ? this.questManager.interact(npc.questId, npc.customDialogue)
+          : npc.randomPhrase(),
+      };
+      return;
+    }
+    this.tryPlaceCookingPotOnCampfire(hero);
+  }
+
+  private tryPlaceCookingPotOnCampfire(hero: Hero): boolean {
+    const level = this.level;
+    if (!level) return false;
+    const heroX = Math.round(hero.position.x / 16);
+    const heroY = Math.round(hero.position.y / 16);
+    const campfire = level.children.find((child) => {
+      if (!(child instanceof ArtObject) || child.art !== "campfire") {
+        return false;
+      }
+      const anchorX = Math.floor(
+        (child.position.x + child.width / 2) / 16
+      );
+      const anchorY = Math.floor(
+        (child.position.y + child.height / 2) / 16
+      );
+      return (
+        Math.abs(heroX - anchorX) <= 1 && Math.abs(heroY - anchorY) <= 1
+      );
+    });
+    if (!(campfire instanceof ArtObject)) return false;
+    if (campfire.children.some((child) => child.id === "cooking-pot")) {
+      return false;
+    }
+    if (this.inventory.countItemsByName(COOKING_POT_NAMES) < 1) return false;
+    if (!this.inventory.removeItemsByName(COOKING_POT_NAMES, 1)) return false;
+    const pot = new Sprite({
+      resource: resoures.images.cookingPot,
+      frameSize: new Vector2(32, 32),
+    });
+    pot.id = "cooking-pot";
+    campfire.addChild(pot);
+    return true;
   }
 
   private findAdjacentNpc(hero: Hero): NPC | undefined {
