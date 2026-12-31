@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "npcs": [
+    {
+      "id": "npc.bobin",
+      "name": "Bobin",
+      "variant": "bobin",
+      "resourceKey": "bobin",
+      "animationId": "anim.npc.bobin.loop",
+      "dialogueIds": [
+        "dialogue.bobin.shiny",
+        "dialogue.bobin.quiet",
+        "dialogue.bobin.moss",
+        "dialogue.bobin.snack",
+        "dialogue.bobin.corners"
+      ]
+    }
+  ]
+}

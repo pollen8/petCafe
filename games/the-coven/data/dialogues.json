@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "nodes": [
+    {
+      "id": "dialogue.bobin.shiny",
+      "speakerNpcId": "npc.bobin",
+      "text": "Bobin likes shiny things. Bobin also likes naps."
+    },
+    {
+      "id": "dialogue.bobin.quiet",
+      "speakerNpcId": "npc.bobin",
+      "text": "You walk quiet for a big two-legs."
+    },
+    {
+      "id": "dialogue.bobin.moss",
+      "speakerNpcId": "npc.bobin",
+      "text": "The moss remembers every footstep. Be polite to it."
+    },
+    {
+      "id": "dialogue.bobin.snack",
+      "speakerNpcId": "npc.bobin",
+      "text": "Trade you a secret for a snack?"
+    },
+    {
+      "id": "dialogue.bobin.corners",
+      "speakerNpcId": "npc.bobin",
+      "text": "Watch the corners of the world — that is where doors hide."
+    }
+  ]
+}
