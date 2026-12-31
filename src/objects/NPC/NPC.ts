@@ -139,6 +139,21 @@ export class NPC extends GameObject {
     return NPC_DIALOGUE[this.variant]?.name ?? this.variant;
   }
 
+  getInteractionBounds(): {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  } {
+    const config = VARIANTS[this.variant];
+    return {
+      x: this.position.x + config.offset.x,
+      y: this.position.y + config.offset.y,
+      width: config.frameSize.x,
+      height: config.frameSize.y,
+    };
+  }
+
   randomPhrase(): string {
     if (this.customDialogue) return this.customDialogue;
     const phrases =

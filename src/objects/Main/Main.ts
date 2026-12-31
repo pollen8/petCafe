@@ -151,12 +151,34 @@ export class Main extends GameObject {
     const [fdx, fdy] = facingOffsets[facing];
     const faced = at(heroX + fdx, heroY + fdy);
     if (faced) return faced;
-    return (
-      at(heroX, heroY - 1) ??
-      at(heroX, heroY + 1) ??
-      at(heroX - 1, heroY) ??
-      at(heroX + 1, heroY)
-    );
+    const heroBounds = {
+      x: hero.position.x - 8,
+      y: hero.position.y - 20,
+      width: 32,
+      height: 32,
+    };
+    const heroCenterX = heroBounds.x + heroBounds.width / 2;
+    const heroCenterY = heroBounds.y + heroBounds.height / 2;
+    return npcs
+      .map((npc) => ({ npc, bounds: npc.getInteractionBounds() }))
+      .filter(
+        ({ bounds }) =>
+          heroBounds.x < bounds.x + bounds.width &&
+          heroBounds.x + heroBounds.width > bounds.x &&
+          heroBounds.y < bounds.y + bounds.height &&
+          heroBounds.y + heroBounds.height > bounds.y
+      )
+      .sort((a, b) => {
+        const aDx =
+          a.bounds.x + a.bounds.width / 2 - heroCenterX;
+        const aDy =
+          a.bounds.y + a.bounds.height / 2 - heroCenterY;
+        const bDx =
+          b.bounds.x + b.bounds.width / 2 - heroCenterX;
+        const bDy =
+          b.bounds.y + b.bounds.height / 2 - heroCenterY;
+        return aDx * aDx + aDy * aDy - (bDx * bDx + bDy * bDy);
+      })[0]?.npc;
   }
 
   // Draw everything offst by the curent camera position
