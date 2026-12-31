@@ -96,6 +96,7 @@ type EditorDialog =
   | { kind: "themeNew"; name: string }
   | { kind: "themeRename"; themeId: string; name: string }
   | { kind: "themeDelete"; themeId: string; name: string }
+  | { kind: "brushEdit"; brushId: string }
   | {
       kind: "brushDelete";
       brushId: string;
@@ -2083,6 +2084,13 @@ export function Editor() {
     return count;
   }
 
+  function openBrushEditor(brushId: string) {
+    setSelectedBrushId(brushId);
+    setEditGridCell(null);
+    setEditInnerMask(0);
+    setDialog({ kind: "brushEdit", brushId });
+  }
+
   function requestDeleteBrush(brushId: string) {
     const target = findBrush(brushes, brushId);
     if (!target) return;
@@ -2128,6 +2136,7 @@ export function Editor() {
     setSelectedBrushId(id);
     setEditGridCell(0);
     setEditInnerMask(0);
+    setDialog({ kind: "brushEdit", brushId: id });
   }
 
   saveRef.current = () => {
@@ -2175,6 +2184,10 @@ export function Editor() {
     map && selectedObjectIndex !== null
       ? map.layers.objects[selectedObjectIndex] ?? null
       : null;
+  const brushEditTarget =
+    dialog?.kind === "brushEdit"
+      ? findBrush(brushes, dialog.brushId)
+      : undefined;
   const visibleLeftSections = sidebarLayout.left
     .filter(isSidebarSectionVisible)
     .join(",");
@@ -2248,6 +2261,360 @@ export function Editor() {
       case "selectedObject":
         return !!selectedObject && (tool === "select" || tool === "object");
     }
+  }
+
+  function renderBrushEditor(brush: BrushDef): ReactNode {
+    return (
+      <div className="editor-brush-detail">
+                  {brush.kind === "wang" ? (
+                    <>
+                      <p className="editor-hint">
+                        Fills <strong>{brush.fillName}</strong> over{" "}
+                        <strong>{brush.backgroundName}</strong> using a
+                        Tiled corner wang set ({brush.tiles.length}{" "}
+                        matching tiles). Corners resolve from the cells around
+                        each tile vertex, so paint over a{" "}
+                        {brush.backgroundName} area (or paint a larger
+                        shape). Right-click erases back to{" "}
+                        {brush.backgroundName}.
+                      </p>
+                      <div className="editor-brush-grid cols-4 editor-brush-pattern-grid">
+                        {Array.from({ length: 16 }, (_, mask) => {
+                          const def = TILESETS.find(
+                            (t) => t.source === brush.tileset
+                          );
+                          const tileIndex = previewWangPatternTile(
+                            brush,
+                            mask
+                          );
+                          const corners = wangPatternCorners(
+                            brush,
+                            mask
+                          );
+                          const filled = ["TL", "TR", "BR", "BL"].filter(
+                            (_, i) =>
+                              corners[i] === brush.fillColor
+                          );
+                          return (
+                            <div
+                              key={mask}
+                              className="editor-brush-cell editor-brush-cell-pattern"
+                              title={`Fill corners: ${
+                                filled.length ? filled.join(" + ") : "none"
+                              } (pattern ${mask})`}
+                            >
+                              {def && tileIndex !== null ? (
+                                <span
+                                  className="editor-brush-cell-tile"
+                                  style={tileSwatchStyle(def, tileIndex)}
+                                />
+                              ) : (
+                                <span className="editor-brush-cell-empty">
+                                  ·
+                                </span>
+                              )}
+                              <em>{mask}</em>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <p className="editor-hint editor-hint-small">
+                        4×4 corner preview (TL=1 · TR=2 · BR=4 · BL=8).
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <label className="editor-field">
+                        Brush name
+                        <input
+                          value={brush.label}
+                          onChange={(e) =>
+                            renameBrush(brush.id, e.target.value)
+                          }
+                        />
+                      </label>
+                      <p className="editor-hint">
+                        {brush.kind === "grid9"
+                          ? "3×3 edge/corner grid: pick which tile is used depending on which sides are exposed. Click a cell, then choose its tile below."
+                          : "4×4 neighbour grid: pick which tile is used for each connected-neighbour mask (N/E/S/W). Click a cell, then choose its tile below."}
+                      </p>
+                      {brush.kind === "grid16" && (
+                        <>
+                          <p className="editor-hint editor-hint-small">
+                            Layout follows the map: N top, S bottom, W left, E right.
+                          </p>
+                          <p className="editor-hint editor-hint-small">
+                            Cyan edges show which sides connect to another brush
+                            tile. Dotted cells have inner-corner variants.
+                          </p>
+                        </>
+                      )}
+                      <div
+                        className={`editor-brush-grid cols-${
+                          brush.kind === "grid9" ? "3" : "4"
+                        }`}
+                      >
+                        {(brush.kind === "grid9"
+                          ? brush.cells.map((_, idx) => idx)
+                          : GRID16_LAYOUT
+                        ).map((idx) => {
+                          const tileIndex = brush.cells[idx];
+                          const def = TILESETS.find(
+                            (t) => t.source === brush.tileset
+                          );
+                          const role =
+                            brush.kind === "grid9"
+                              ? GRID9_ROLES[idx]
+                              : GRID16_LABELS[idx];
+                          const hasInner =
+                            brush.kind === "grid16" &&
+                            grid16InnerVariants(idx).length > 1;
+                          const title =
+                            brush.kind === "grid9"
+                              ? `Role: ${
+                                  GRID9_ROLE_LABELS[
+                                    GRID9_ROLES[
+                                      idx
+                                    ] as keyof typeof GRID9_ROLE_LABELS
+                                  ]
+                                }${
+                                  tileIndex !== null
+                                    ? ` — tile #${tileIndex}`
+                                    : ""
+                                }`
+                              : `Connected neighbours: ${
+                                  GRID16_LABELS[idx]
+                                }${
+                                  tileIndex !== null
+                                    ? ` — tile #${tileIndex}`
+                                    : ""
+                                }${
+                                  hasInner
+                                    ? " (has inner-corner variants)"
+                                    : ""
+                                }`;
+                          return (
+                            <button
+                              key={idx}
+                              className={`editor-brush-cell${
+                                editGridCell === idx ? " active" : ""
+                              }${hasInner ? " editor-brush-cell-has-inner" : ""}`}
+                              title={title}
+                              onClick={() => {
+                                setEditGridCell(
+                                  editGridCell === idx ? null : idx
+                                );
+                                setEditInnerMask(0);
+                              }}
+                            >
+                              <span className="editor-brush-cell-preview">
+                                {def && tileIndex !== null ? (
+                                  <span
+                                    className="editor-brush-cell-tile"
+                                    style={tileSwatchStyle(def, tileIndex)}
+                                  />
+                                ) : (
+                                  <span className="editor-brush-cell-empty">
+                                    ·
+                                  </span>
+                                )}
+                                {brush.kind === "grid16" && (
+                                  <>
+                                    {idx & 1 ? (
+                                      <span className="editor-brush-link editor-brush-link-n" />
+                                    ) : null}
+                                    {idx & 2 ? (
+                                      <span className="editor-brush-link editor-brush-link-e" />
+                                    ) : null}
+                                    {idx & 4 ? (
+                                      <span className="editor-brush-link editor-brush-link-s" />
+                                    ) : null}
+                                    {idx & 8 ? (
+                                      <span className="editor-brush-link editor-brush-link-w" />
+                                    ) : null}
+                                  </>
+                                )}
+                              </span>
+                              <em>{role}</em>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {editGridCell !== null &&
+                        (() => {
+                          const editCell = editGridCell;
+                          const def = TILESETS.find(
+                            (t) => t.source === brush.tileset
+                          );
+                          if (!def) return null;
+                          const innerCells =
+                            brush.kind === "grid16"
+                              ? brush.innerCells
+                              : undefined;
+                          const variants =
+                            brush.kind === "grid16"
+                              ? grid16InnerVariants(editCell)
+                              : [];
+                          const selectedTile =
+                            brush.kind === "grid16" && editInnerMask !== 0
+                              ? innerCells?.[`${editCell}:${editInnerMask}`] ??
+                                null
+                              : brush.cells[editCell];
+                          return (
+                            <div className="editor-brush-edit">
+                              {variants.length > 1 && (
+                                <div className="editor-brush-inner">
+                                  <div className="editor-brush-edit-head">
+                                    <span>Inner corner when diagonal empty</span>
+                                  </div>
+                                  <p className="editor-hint editor-hint-small">
+                                    Pick the tile used when the listed diagonal
+                                    cell has no brush tile.
+                                  </p>
+                                  <div className="editor-brush-variants">
+                                    {variants.map((variantMask) => {
+                                      const variantTile =
+                                        variantMask === 0
+                                          ? brush.cells[editCell]
+                                          : innerCells?.[
+                                              `${editCell}:${variantMask}`
+                                            ] ??
+                                            brush.cells[editCell];
+                                      const variantLabel =
+                                        variantMask === 0
+                                          ? "full"
+                                          : grid16CornerLabel(variantMask);
+                                      return (
+                                        <button
+                                          key={variantMask}
+                                          className={`editor-brush-variant${
+                                            editInnerMask === variantMask
+                                              ? " active"
+                                              : ""
+                                          }`}
+                                          title={
+                                            variantMask === 0
+                                              ? "Full corner (no empty diagonal)"
+                                              : `Empty diagonal: ${grid16CornerLabel(
+                                                  variantMask
+                                                )}`
+                                          }
+                                          onClick={() =>
+                                            setEditInnerMask(variantMask)
+                                          }
+                                        >
+                                          <span className="editor-brush-cell-preview">
+                                            {variantTile !== null ? (
+                                              <span
+                                                className="editor-brush-cell-tile"
+                                                style={tileSwatchStyle(
+                                                  def,
+                                                  variantTile
+                                                )}
+                                              />
+                                            ) : (
+                                              <span className="editor-brush-cell-empty">
+                                                ·
+                                              </span>
+                                            )}
+                                          </span>
+                                          <em>{variantLabel}</em>
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )}
+                              <div className="editor-brush-edit-head">
+                                <span>
+                                  Tile for{" "}
+                                  <strong>
+                                    {brush.kind === "grid9"
+                                      ? GRID9_ROLES[editCell]
+                                      : `${GRID16_LABELS[editCell]}${
+                                          editInnerMask !== 0
+                                            ? ` · ${grid16CornerLabel(
+                                                editInnerMask
+                                              )} empty`
+                                            : ""
+                                        }`}
+                                  </strong>
+                                </span>
+                                <button
+                                  onClick={() => {
+                                    if (
+                                      brush.kind === "grid16" &&
+                                      editInnerMask !== 0
+                                    ) {
+                                      assignInnerCell(
+                                        brush.id,
+                                        editCell,
+                                        editInnerMask,
+                                        null
+                                      );
+                                    } else {
+                                      assignGridCell(
+                                        brush.id,
+                                        editCell,
+                                        null
+                                      );
+                                    }
+                                  }}
+                                >
+                                  Clear
+                                </button>
+                              </div>
+                              <div className="editor-brush-picker">
+                                {Array.from(
+                                  { length: def.columns * def.rows },
+                                  (_, idx) => idx
+                                ).map((idx) => (
+                                  <button
+                                    key={idx}
+                                    className={`editor-brush-swatch${
+                                      selectedTile === idx ? " active" : ""
+                                    }`}
+                                    title={`Tile #${idx}`}
+                                    onClick={() => {
+                                      if (
+                                        brush.kind === "grid16" &&
+                                        editInnerMask !== 0
+                                      ) {
+                                        assignInnerCell(
+                                          brush.id,
+                                          editCell,
+                                          editInnerMask,
+                                          idx
+                                        );
+                                      } else {
+                                        assignGridCell(
+                                          brush.id,
+                                          editCell,
+                                          idx
+                                        );
+                                      }
+                                    }}
+                                  >
+                                    <span style={tileSwatchStyle(def, idx)} />
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        })()}
+                      {brush.builtin && (
+                        <div className="editor-coord-row editor-brush-actions">
+                          <button
+                            onClick={() => resetGridBrush(brush.id)}
+                          >
+                            Reset grid
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
+      </div>
+    );
   }
 
   function getSidebarSectionProps(
@@ -2515,6 +2882,15 @@ export function Editor() {
                     </button>
                     <button
                       type="button"
+                      className="editor-brush-edit-btn"
+                      title={`Edit ${brush.label}`}
+                      aria-label={`Edit brush ${brush.label}`}
+                      onClick={() => openBrushEditor(brush.id)}
+                    >
+                      ✎
+                    </button>
+                    <button
+                      type="button"
                       className="editor-brush-delete"
                       title={`Delete ${brush.label}`}
                       aria-label={`Delete brush ${brush.label}`}
@@ -2526,362 +2902,6 @@ export function Editor() {
                   );
                 })}
               </div>
-              {activeBrush && (
-                <div className="editor-brush-detail">
-                  {activeBrush.kind === "wang" ? (
-                    <>
-                      <p className="editor-hint">
-                        Fills <strong>{activeBrush.fillName}</strong> over{" "}
-                        <strong>{activeBrush.backgroundName}</strong> using a
-                        Tiled corner wang set ({activeBrush.tiles.length}{" "}
-                        matching tiles). Corners resolve from the cells around
-                        each tile vertex, so paint over a{" "}
-                        {activeBrush.backgroundName} area (or paint a larger
-                        shape). Right-click erases back to{" "}
-                        {activeBrush.backgroundName}.
-                      </p>
-                      <div className="editor-brush-grid cols-4 editor-brush-pattern-grid">
-                        {Array.from({ length: 16 }, (_, mask) => {
-                          const def = TILESETS.find(
-                            (t) => t.source === activeBrush.tileset
-                          );
-                          const tileIndex = previewWangPatternTile(
-                            activeBrush,
-                            mask
-                          );
-                          const corners = wangPatternCorners(
-                            activeBrush,
-                            mask
-                          );
-                          const filled = ["TL", "TR", "BR", "BL"].filter(
-                            (_, i) =>
-                              corners[i] === activeBrush.fillColor
-                          );
-                          return (
-                            <div
-                              key={mask}
-                              className="editor-brush-cell editor-brush-cell-pattern"
-                              title={`Fill corners: ${
-                                filled.length ? filled.join(" + ") : "none"
-                              } (pattern ${mask})`}
-                            >
-                              {def && tileIndex !== null ? (
-                                <span
-                                  className="editor-brush-cell-tile"
-                                  style={tileSwatchStyle(def, tileIndex)}
-                                />
-                              ) : (
-                                <span className="editor-brush-cell-empty">
-                                  ·
-                                </span>
-                              )}
-                              <em>{mask}</em>
-                            </div>
-                          );
-                        })}
-                      </div>
-                      <p className="editor-hint editor-hint-small">
-                        4×4 corner preview (TL=1 · TR=2 · BR=4 · BL=8).
-                      </p>
-                    </>
-                  ) : (
-                    <>
-                      <label className="editor-field">
-                        Brush name
-                        <input
-                          value={activeBrush.label}
-                          onChange={(e) =>
-                            renameBrush(activeBrush.id, e.target.value)
-                          }
-                        />
-                      </label>
-                      <p className="editor-hint">
-                        {activeBrush.kind === "grid9"
-                          ? "3×3 edge/corner grid: pick which tile is used depending on which sides are exposed. Click a cell, then choose its tile below."
-                          : "4×4 neighbour grid: pick which tile is used for each connected-neighbour mask (N/E/S/W). Click a cell, then choose its tile below."}
-                      </p>
-                      {activeBrush.kind === "grid16" && (
-                        <>
-                          <p className="editor-hint editor-hint-small">
-                            Layout follows the map: N top, S bottom, W left, E right.
-                          </p>
-                          <p className="editor-hint editor-hint-small">
-                            Cyan edges show which sides connect to another brush
-                            tile. Dotted cells have inner-corner variants.
-                          </p>
-                        </>
-                      )}
-                      <div
-                        className={`editor-brush-grid cols-${
-                          activeBrush.kind === "grid9" ? "3" : "4"
-                        }`}
-                      >
-                        {(activeBrush.kind === "grid9"
-                          ? activeBrush.cells.map((_, idx) => idx)
-                          : GRID16_LAYOUT
-                        ).map((idx) => {
-                          const tileIndex = activeBrush.cells[idx];
-                          const def = TILESETS.find(
-                            (t) => t.source === activeBrush.tileset
-                          );
-                          const role =
-                            activeBrush.kind === "grid9"
-                              ? GRID9_ROLES[idx]
-                              : GRID16_LABELS[idx];
-                          const hasInner =
-                            activeBrush.kind === "grid16" &&
-                            grid16InnerVariants(idx).length > 1;
-                          const title =
-                            activeBrush.kind === "grid9"
-                              ? `Role: ${
-                                  GRID9_ROLE_LABELS[
-                                    GRID9_ROLES[
-                                      idx
-                                    ] as keyof typeof GRID9_ROLE_LABELS
-                                  ]
-                                }${
-                                  tileIndex !== null
-                                    ? ` — tile #${tileIndex}`
-                                    : ""
-                                }`
-                              : `Connected neighbours: ${
-                                  GRID16_LABELS[idx]
-                                }${
-                                  tileIndex !== null
-                                    ? ` — tile #${tileIndex}`
-                                    : ""
-                                }${
-                                  hasInner
-                                    ? " (has inner-corner variants)"
-                                    : ""
-                                }`;
-                          return (
-                            <button
-                              key={idx}
-                              className={`editor-brush-cell${
-                                editGridCell === idx ? " active" : ""
-                              }${hasInner ? " editor-brush-cell-has-inner" : ""}`}
-                              title={title}
-                              onClick={() => {
-                                setEditGridCell(
-                                  editGridCell === idx ? null : idx
-                                );
-                                setEditInnerMask(0);
-                              }}
-                            >
-                              <span className="editor-brush-cell-preview">
-                                {def && tileIndex !== null ? (
-                                  <span
-                                    className="editor-brush-cell-tile"
-                                    style={tileSwatchStyle(def, tileIndex)}
-                                  />
-                                ) : (
-                                  <span className="editor-brush-cell-empty">
-                                    ·
-                                  </span>
-                                )}
-                                {activeBrush.kind === "grid16" && (
-                                  <>
-                                    {idx & 1 ? (
-                                      <span className="editor-brush-link editor-brush-link-n" />
-                                    ) : null}
-                                    {idx & 2 ? (
-                                      <span className="editor-brush-link editor-brush-link-e" />
-                                    ) : null}
-                                    {idx & 4 ? (
-                                      <span className="editor-brush-link editor-brush-link-s" />
-                                    ) : null}
-                                    {idx & 8 ? (
-                                      <span className="editor-brush-link editor-brush-link-w" />
-                                    ) : null}
-                                  </>
-                                )}
-                              </span>
-                              <em>{role}</em>
-                            </button>
-                          );
-                        })}
-                      </div>
-                      {editGridCell !== null &&
-                        (() => {
-                          const editCell = editGridCell;
-                          const def = TILESETS.find(
-                            (t) => t.source === activeBrush.tileset
-                          );
-                          if (!def) return null;
-                          const innerCells =
-                            activeBrush.kind === "grid16"
-                              ? activeBrush.innerCells
-                              : undefined;
-                          const variants =
-                            activeBrush.kind === "grid16"
-                              ? grid16InnerVariants(editCell)
-                              : [];
-                          const selectedTile =
-                            activeBrush.kind === "grid16" && editInnerMask !== 0
-                              ? innerCells?.[`${editCell}:${editInnerMask}`] ??
-                                null
-                              : activeBrush.cells[editCell];
-                          return (
-                            <div className="editor-brush-edit">
-                              {variants.length > 1 && (
-                                <div className="editor-brush-inner">
-                                  <div className="editor-brush-edit-head">
-                                    <span>Inner corner when diagonal empty</span>
-                                  </div>
-                                  <p className="editor-hint editor-hint-small">
-                                    Pick the tile used when the listed diagonal
-                                    cell has no brush tile.
-                                  </p>
-                                  <div className="editor-brush-variants">
-                                    {variants.map((variantMask) => {
-                                      const variantTile =
-                                        variantMask === 0
-                                          ? activeBrush.cells[editCell]
-                                          : innerCells?.[
-                                              `${editCell}:${variantMask}`
-                                            ] ??
-                                            activeBrush.cells[editCell];
-                                      const variantLabel =
-                                        variantMask === 0
-                                          ? "full"
-                                          : grid16CornerLabel(variantMask);
-                                      return (
-                                        <button
-                                          key={variantMask}
-                                          className={`editor-brush-variant${
-                                            editInnerMask === variantMask
-                                              ? " active"
-                                              : ""
-                                          }`}
-                                          title={
-                                            variantMask === 0
-                                              ? "Full corner (no empty diagonal)"
-                                              : `Empty diagonal: ${grid16CornerLabel(
-                                                  variantMask
-                                                )}`
-                                          }
-                                          onClick={() =>
-                                            setEditInnerMask(variantMask)
-                                          }
-                                        >
-                                          <span className="editor-brush-cell-preview">
-                                            {variantTile !== null ? (
-                                              <span
-                                                className="editor-brush-cell-tile"
-                                                style={tileSwatchStyle(
-                                                  def,
-                                                  variantTile
-                                                )}
-                                              />
-                                            ) : (
-                                              <span className="editor-brush-cell-empty">
-                                                ·
-                                              </span>
-                                            )}
-                                          </span>
-                                          <em>{variantLabel}</em>
-                                        </button>
-                                      );
-                                    })}
-                                  </div>
-                                </div>
-                              )}
-                              <div className="editor-brush-edit-head">
-                                <span>
-                                  Tile for{" "}
-                                  <strong>
-                                    {activeBrush.kind === "grid9"
-                                      ? GRID9_ROLES[editCell]
-                                      : `${GRID16_LABELS[editCell]}${
-                                          editInnerMask !== 0
-                                            ? ` · ${grid16CornerLabel(
-                                                editInnerMask
-                                              )} empty`
-                                            : ""
-                                        }`}
-                                  </strong>
-                                </span>
-                                <button
-                                  onClick={() => {
-                                    if (
-                                      activeBrush.kind === "grid16" &&
-                                      editInnerMask !== 0
-                                    ) {
-                                      assignInnerCell(
-                                        activeBrush.id,
-                                        editCell,
-                                        editInnerMask,
-                                        null
-                                      );
-                                    } else {
-                                      assignGridCell(
-                                        activeBrush.id,
-                                        editCell,
-                                        null
-                                      );
-                                    }
-                                  }}
-                                >
-                                  Clear
-                                </button>
-                              </div>
-                              <div className="editor-brush-picker">
-                                {Array.from(
-                                  { length: def.columns * def.rows },
-                                  (_, idx) => idx
-                                ).map((idx) => (
-                                  <button
-                                    key={idx}
-                                    className={`editor-brush-swatch${
-                                      selectedTile === idx ? " active" : ""
-                                    }`}
-                                    title={`Tile #${idx}`}
-                                    onClick={() => {
-                                      if (
-                                        activeBrush.kind === "grid16" &&
-                                        editInnerMask !== 0
-                                      ) {
-                                        assignInnerCell(
-                                          activeBrush.id,
-                                          editCell,
-                                          editInnerMask,
-                                          idx
-                                        );
-                                      } else {
-                                        assignGridCell(
-                                          activeBrush.id,
-                                          editCell,
-                                          idx
-                                        );
-                                      }
-                                    }}
-                                  >
-                                    <span style={tileSwatchStyle(def, idx)} />
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                          );
-                        })()}
-                      <div className="editor-coord-row editor-brush-actions">
-                        {activeBrush.builtin && (
-                          <button
-                            onClick={() => resetGridBrush(activeBrush.id)}
-                          >
-                            Reset grid
-                          </button>
-                        )}
-                        <button
-                          onClick={() => requestDeleteBrush(activeBrush.id)}
-                        >
-                          Delete brush
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </div>
-              )}
               <div className="editor-brush-new">
                 <label className="editor-field">
                   New grid brush from
@@ -3848,6 +3868,24 @@ export function Editor() {
             Delete theme "{dialog.name}"? Its objects will not be removed from
             the editor or from other themes.
           </p>
+        </Modal>
+      )}
+
+      {dialog?.kind === "brushEdit" && brushEditTarget && (
+        <Modal
+          title={`Edit ${brushEditTarget.label || "brush"}`}
+          className="editor-brush-edit-modal"
+          onClose={() => setDialog(null)}
+          footer={
+            <button
+              className="ui-modal-btn ui-modal-primary"
+              onClick={() => setDialog(null)}
+            >
+              Done
+            </button>
+          }
+        >
+          {renderBrushEditor(brushEditTarget)}
         </Modal>
       )}
 

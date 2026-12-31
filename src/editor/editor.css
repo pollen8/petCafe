@@ -512,6 +512,7 @@
   background: transparent;
 }
 
+.editor-sidebar .editor-brush-row .editor-brush-edit-btn,
 .editor-sidebar .editor-brush-row .editor-brush-delete {
   flex-shrink: 0;
   width: 25px;
@@ -524,17 +525,24 @@
   line-height: 1;
 }
 
+.editor-brush-row .editor-brush-edit-btn {
+  font-size: 12px;
+}
+
+.editor-sidebar .editor-brush-row .editor-brush-edit-btn:hover,
 .editor-sidebar .editor-brush-row .editor-brush-delete:hover {
   background: rgba(0, 0, 0, 0.18);
   color: #e6e8ee;
 }
 
 .editor-brush-row.active .editor-brush-item small,
+.editor-brush-row.active .editor-brush-edit-btn,
 .editor-brush-row.active .editor-brush-delete {
   color: rgba(255, 255, 255, 0.78);
 }
 
 .editor-brush-row.active .editor-brush-item:hover,
+.editor-brush-row.active .editor-brush-edit-btn:hover,
 .editor-brush-row.active .editor-brush-delete:hover {
   background: rgba(255, 255, 255, 0.12);
   color: #ffffff;
@@ -1080,4 +1088,37 @@
   background: #2a2f3a;
   color: #e6e8ee;
   border-color: #4a5160;
+}
+
+.ui-modal.editor-brush-edit-modal {
+  width: 560px;
+  max-width: calc(100vw - 40px);
+}
+
+.editor-brush-edit-modal .editor-brush-detail {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.editor-brush-edit-modal .ui-modal-body button {
+  font-family: inherit;
+  font-weight: 400;
+  transition: none;
+}
+
+.editor-brush-edit-modal .editor-brush-edit-head button,
+.editor-brush-edit-modal .editor-coord-row button {
+  background: #2c313c;
+  color: #e6e8ee;
+  border: 1px solid #3a3f4b;
+  border-radius: 4px;
+  padding: 5px 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.editor-brush-edit-modal .editor-brush-edit-head button:hover,
+.editor-brush-edit-modal .editor-coord-row button:hover {
+  background: #353c49;
+  border-color: #566074;
 }
