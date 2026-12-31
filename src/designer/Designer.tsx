@@ -544,6 +544,7 @@ export function Designer() {
   const [brushStyle, setBrushStyle] = useState<BrushStyle>("square");
   const [zoom, setZoom] = useState(12);
   const [showGrid, setShowGrid] = useState(true);
+  const [pixelChecker, setPixelChecker] = useState(false);
   const [activeColor, setActiveColor] = useState("#ffccaa");
   const [palettes, setPalettes] = useState<Palette[]>([]);
   const [activePaletteId, setActivePaletteId] = useState("");
@@ -1680,6 +1681,17 @@ export function Designer() {
             />
             Grid
           </label>
+          <label
+            className="designer-check"
+            title="Show checkerboard squares as individual art pixels"
+          >
+            <input
+              type="checkbox"
+              checked={pixelChecker}
+              onChange={(e) => setPixelChecker(e.target.checked)}
+            />
+            Pixel checker
+          </label>
         </div>
         <div className="designer-status">{status}</div>
         <TopRightLogo href="/" label="Play" title="Open the game" newTab />
@@ -1925,7 +1937,16 @@ export function Designer() {
         <main className="designer-workspace">
           <div
             className="designer-canvas-shell"
-            style={{ width: width * zoom, height: height * zoom }}
+            style={{
+              width: width * zoom,
+              height: height * zoom,
+              ...(pixelChecker
+                ? {
+                    backgroundSize: `${zoom * 2}px ${zoom * 2}px`,
+                    backgroundPosition: `0 0, 0 ${zoom}px, ${zoom}px -${zoom}px, -${zoom}px 0`,
+                  }
+                : {}),
+            }}
           >
             <canvas
               ref={canvasRef}
