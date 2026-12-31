@@ -143,3 +143,67 @@
   color: #f6e8bc;
   font-size: 11px;
 }
+
+
+.game-loading-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 320;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(8, 10, 14, 0.72);
+  font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+.game-loading-modal {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 240px;
+  padding: 16px 18px;
+  background: #23262e;
+  color: #e2e6ee;
+  border: 1px solid #424a5a;
+  border-radius: 7px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+  font-size: 12px;
+}
+
+.game-loading-spinner {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  border: 2px solid #4a5467;
+  border-top-color: #f0a04b;
+  border-radius: 50%;
+  animation: game-loading-spin 0.8s linear infinite;
+}
+
+.game-loading-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.game-loading-text strong {
+  font-size: 13px;
+}
+
+.game-loading-text span {
+  color: #9aa5b8;
+  font-size: 11px;
+}
+
+@keyframes game-loading-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-loading-spinner {
+    animation: none;
+  }
+}

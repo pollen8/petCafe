@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { Vector2 } from "./Vector2";
 import { GameLoop } from "./GameLoop";
 import { Main } from "./objects/Main/Main";
-import { CaveLevel1 } from "./levels/CaveLevel1";
 import { events } from "./Events";
 import { QUEST_LOGO_RECT } from "./quests/QuestHud";
 import { GameMenu } from "./ui/GameMenu";
@@ -20,8 +19,6 @@ const baseHeight = 180;
 const mainScene = new Main({
   position: new Vector2(0, 0),
 });
-
-mainScene.setLevel(new CaveLevel1());
 
 const update = (delta: number) => {
   mainScene.stepEntry(delta, mainScene);
@@ -53,10 +50,11 @@ const AUTOSAVE_EVENTS: EventName[] = [
 const Game = () => {
   const ref = useRef<HTMLCanvasElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    mainScene.setPaused(menuOpen);
-  }, [menuOpen]);
+    mainScene.setPaused(loading || menuOpen);
+  }, [loading, menuOpen]);
 
   useEffect(() => {
     const canvas = ref.current;
@@ -108,17 +106,23 @@ const Game = () => {
 
     const restoreAutosave = async () => {
       const autosave = loadAutosave(ACTIVE_GAME.id);
-      if (!autosave) {
-        readyForAutosave = true;
-        return;
-      }
       try {
-        await mainScene.loadGameState(autosave.snapshot);
+        if (autosave) {
+          await mainScene.loadGameState(autosave.snapshot);
+        } else {
+          mainScene.startNewGame();
+        }
       } catch (error) {
         console.warn("Could not restore auto-save; starting a new game.", error);
         if (!cancelled) mainScene.startNewGame();
       } finally {
-        if (!cancelled) readyForAutosave = true;
+        if (!cancelled) {
+          // Draw the restored level behind the loading modal before revealing
+          // it, so the first visible frame is already at the saved position.
+          draw();
+          readyForAutosave = true;
+          setLoading(false);
+        }
       }
     };
 
@@ -197,6 +201,21 @@ const Game = () => {
           border: "1px solid black",
         }}
       />
+      {loading && (
+        <div className="game-loading-backdrop">
+          <div
+            className="game-loading-modal"
+            role="status"
+            aria-live="polite"
+          >
+            <span className="game-loading-spinner" aria-hidden="true" />
+            <div className="game-loading-text">
+              <strong>Loading game…</strong>
+              <span>Restoring your saved progress</span>
+            </div>
+          </div>
+        </div>
+      )}
       <GameMenu
         gameId={ACTIVE_GAME.id}
         isOpen={menuOpen}
