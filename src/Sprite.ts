@@ -17,6 +17,11 @@ export type SpriteProps = {
   animations?: Animations;
   /** Scale the whole image down to fit inside frameSize instead of cropping */
   fit?: boolean;
+  /**
+   * Extend the drawn image to cover adjacent device pixels. Used by tilemap
+   * tiles so fractional canvas scaling cannot leave 1px seams between them.
+   */
+  bleed?: { x?: boolean; y?: boolean };
 };
 
 export class Sprite extends GameObject {
@@ -31,6 +36,7 @@ export class Sprite extends GameObject {
   public animations?: Animations | undefined;
   private windowScale = 1;
   private fit: boolean;
+  private bleed?: { x?: boolean; y?: boolean };
   constructor({
     resource, // Image we weant
     frameSize, // size of the crop image
@@ -41,6 +47,7 @@ export class Sprite extends GameObject {
     vFrames,
     animations,
     fit,
+    bleed,
   }: SpriteProps) {
     super({});
     this.resource = resource;
@@ -53,6 +60,7 @@ export class Sprite extends GameObject {
     this.frameMap = new Map();
     this.animations = animations;
     this.fit = fit ?? false;
+    this.bleed = bleed;
 
     this.buildFrameMap();
     events.on("RESIZE_WINDOW", this, (data: { scale: number }) => {
@@ -110,6 +118,19 @@ export class Sprite extends GameObject {
     }
     const frameSizeX = this.frameSize.x;
     const frameSizeY = this.frameSize.y;
+    let bleedX = 0;
+    let bleedY = 0;
+    if (this.bleed && (this.bleed.x || this.bleed.y)) {
+      const transform = ctx.getTransform();
+      const transformScaleX = Math.hypot(transform.a, transform.b);
+      const transformScaleY = Math.hypot(transform.c, transform.d);
+      if (this.bleed.x && transformScaleX > 0) {
+        bleedX = 1 / transformScaleX;
+      }
+      if (this.bleed.y && transformScaleY > 0) {
+        bleedY = 1 / transformScaleY;
+      }
+    }
     ctx?.drawImage(
       this.resource.image,
       frameCoordX,
@@ -118,8 +139,8 @@ export class Sprite extends GameObject {
       frameSizeY, // y
       x, // where to place it on the canvas
       y, //y
-      frameSizeX * this.scale, // scale
-      frameSizeY * this.scale
+      frameSizeX * this.scale + bleedX, // scale (+ subpixel bleed)
+      frameSizeY * this.scale + bleedY
     );
   }
 

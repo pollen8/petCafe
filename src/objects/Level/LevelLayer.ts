@@ -54,13 +54,24 @@ export class LevelLayer extends GameObject {
     return resoures.images[tileset.source];
   }
 
-  private getTilesetSprite(tileset: Map["tilesets"][number], tile: number) {
+  private getTilesetSprite(
+    tileset: Map["tilesets"][number],
+    tile: number,
+    tileX: number,
+    tileY: number
+  ) {
     const resource = this.findResource(tileset);
     const props = {
       resource,
       hFrames: tileset.columns,
       vFrames: Math.ceil(tileset.tilecount / tileset.columns),
       frame: tile - (tileset.firstgid ?? 0),
+      // Fractional canvas scaling can round adjacent tile edges apart; bleed
+      // right/bottom by one device pixel where a neighbour tile follows.
+      bleed: {
+        x: tileX < this.size.x - 1,
+        y: tileY < this.size.y - 1,
+      },
     };
     return new Sprite(props);
   }
@@ -75,7 +86,7 @@ export class LevelLayer extends GameObject {
         new Tile(
           gridCells(x),
           gridCells(y),
-          this.getTilesetSprite(tileset, tile),
+          this.getTilesetSprite(tileset, tile, x, y),
           this.layer
         )
       );
