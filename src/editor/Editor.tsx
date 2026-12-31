@@ -2976,7 +2976,7 @@ export function Editor() {
                       aria-label="Add new theme"
                       onClick={openCreateObjectThemeDialog}
                     >
-                      + Add
+                      +
                     </button>
                   </div>
                 </label>
@@ -3085,6 +3085,8 @@ export function Editor() {
                         <button
                           type="button"
                           className="editor-theme-inline-btn"
+                          title="Add object to theme"
+                          aria-label="Add object to theme"
                           disabled={
                             !objectsNotInTheme.some(
                               (p) => p.key === pendingThemeObjectKey
@@ -3096,7 +3098,7 @@ export function Editor() {
                             setPendingThemeObjectKey("");
                           }}
                         >
-                          Add
+                          +
                         </button>
                       </div>
                     </label>
