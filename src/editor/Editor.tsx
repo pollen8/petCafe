@@ -110,6 +110,7 @@ type EditorDialog =
       width: number;
       height: number;
       pickable: boolean;
+      npc: boolean;
     };
 
 type Tool =
@@ -787,6 +788,7 @@ export function Editor() {
       width: first?.width ?? 32,
       height: first?.height ?? 32,
       pickable: false,
+      npc: false,
     });
     void refreshArtList()
       .then((items) => {
@@ -965,12 +967,17 @@ export function Editor() {
       1,
       Math.round(dialog.height || artItem.height)
     );
+    const type = dialog.npc
+      ? "NPC"
+      : dialog.pickable
+        ? "Pickup"
+        : "Sprite";
     const def = makeArtPlaceable({
       art: artItem.name,
       name,
       width,
       height,
-      type: dialog.pickable ? "Pickup" : "Sprite",
+      type,
     });
     const next = [
       ...customObjects.filter((entry) => entry.key !== def.key),
@@ -995,7 +1002,7 @@ export function Editor() {
     setDialog(null);
     setStatus(
       `Created ${
-        dialog.pickable ? "pickable item" : "object"
+        dialog.npc ? "NPC" : dialog.pickable ? "pickable item" : "object"
       } "${name}" from ${artItem.name}.png — click the map to place it`
     );
   }
@@ -4320,15 +4327,32 @@ export function Editor() {
                     setDialog({
                       ...dialog,
                       pickable: e.target.checked,
+                      npc: e.target.checked ? false : dialog.npc,
                     })
                   }
                 />
                 Make this a pickable item
               </label>
+              <label className="ui-checkbox-field">
+                <input
+                  type="checkbox"
+                  checked={dialog.npc}
+                  onChange={(e) =>
+                    setDialog({
+                      ...dialog,
+                      npc: e.target.checked,
+                      pickable: e.target.checked ? false : dialog.pickable,
+                    })
+                  }
+                />
+                Make this an NPC
+              </label>
               <p className="ui-modal-note">
-                {dialog.pickable
-                  ? "Pickable items disappear when the hero walks over them and play a pickup animation."
-                  : "Adds this designer image to the Objects palette as a static object. Paint collision cells if it should block the hero."}
+                {dialog.npc
+                  ? "Adds this designer image as a talkable NPC. The object name is used as the NPC's name; press Space next to them in-game to talk."
+                  : dialog.pickable
+                    ? "Pickable items disappear when the hero walks over them and play a pickup animation."
+                    : "Adds this designer image to the Objects palette as a static object. Paint collision cells if it should block the hero."}
               </p>
             </>
           )}

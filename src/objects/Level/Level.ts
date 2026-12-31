@@ -120,7 +120,15 @@ export class Level extends GameObject {
             gridCells(Math.floor(item.y / 16)),
             item.variant,
             item.dialogue,
-            item.questId
+            item.questId,
+            item.art
+              ? {
+                  art: item.art,
+                  name: item.name,
+                  width: item.width || 32,
+                  height: item.height || 32,
+                }
+              : undefined
           )
         );
       }

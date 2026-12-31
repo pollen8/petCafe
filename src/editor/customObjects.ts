@@ -43,7 +43,12 @@ export function loadCustomObjects(): PlaceableDef[] {
         name: item.name,
         width: item.width,
         height: item.height,
-        type: item.type === "Pickup" ? "Pickup" : "Sprite",
+        type:
+          item.type === "Pickup"
+            ? "Pickup"
+            : item.type === "NPC"
+              ? "NPC"
+              : "Sprite",
       });
       if (seen.has(def.key)) continue;
       seen.add(def.key);

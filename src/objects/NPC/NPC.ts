@@ -2,7 +2,7 @@ import { Animations } from "../../Animations";
 import { FrameIndexPattern } from "../../FrameIndexPattern";
 import { GameObject } from "../../GameObject";
 import type { AnimationConfig } from "../Hero/heroAnimations";
-import { resoures } from "../../Resources";
+import { resoures, type ResourceState } from "../../Resources";
 import { Sprite } from "../../Sprite";
 import { Vector2 } from "../../Vector2";
 
@@ -77,6 +77,14 @@ const NPC_DIALOGUE: Record<string, { name: string; phrases: string[] }> = {
   },
 };
 
+const CUSTOM_NPC_PHRASES = [
+  "Hello there, traveler!",
+  "It's a nice day for an adventure.",
+  "Have you explored the paths nearby?",
+  "I heard something rustling in the distance.",
+  "Safe travels, two-legs.",
+];
+
 const makeLoopAnimation = (
   frameCount: number,
   frameDuration = 100
@@ -88,17 +96,41 @@ const makeLoopAnimation = (
   })),
 });
 
+type CustomNpcConfig = {
+  art: string;
+  name?: string;
+  width?: number;
+  height?: number;
+};
+
+function customArtResource(art: string): ResourceState {
+  const image = new Image();
+  const resource: ResourceState = { image, isLoaded: false };
+  image.onload = () => {
+    resource.isLoaded = true;
+  };
+  image.onerror = () => {
+    console.warn(`Custom NPC image failed to load: /art/${art}.png`);
+  };
+  image.src = `/art/${encodeURIComponent(art)}.png`;
+  return resource;
+}
+
 export class NPC extends GameObject {
   public readonly variant: string;
   public readonly customDialogue?: string;
   public readonly questId?: string;
+  public readonly art?: string;
+  private readonly customName?: string;
+  private readonly config: NpcVariant;
 
   constructor(
     x: number,
     y: number,
     variant = "knight",
     customDialogue?: string,
-    questId?: string
+    questId?: string,
+    custom?: CustomNpcConfig
   ) {
     super({
       position: new Vector2(x, y),
@@ -108,8 +140,31 @@ export class NPC extends GameObject {
     this.customDialogue = customDialogue || undefined;
     this.questId = questId || undefined;
 
-    this.variant = VARIANTS[variant] ? variant : "knight";
-    const config = VARIANTS[this.variant];
+    if (custom?.art) {
+      const width = Math.max(1, Math.round(custom.width ?? 32));
+      const height = Math.max(1, Math.round(custom.height ?? 32));
+      this.variant = "custom";
+      this.art = custom.art;
+      this.customName = custom.name?.trim() || custom.art;
+      this.config = {
+        resource: "custom",
+        frameSize: new Vector2(width, height),
+        hFrames: 1,
+        offset: new Vector2(
+          -Math.floor((width - 16) / 2),
+          -Math.floor((height - 16) / 2)
+        ),
+        shadowOffset: new Vector2(
+          Math.round((width - 32) / 2),
+          Math.max(0, Math.round((height - 32) * 0.8))
+        ),
+        animated: false,
+      };
+    } else {
+      this.variant = VARIANTS[variant] ? variant : "knight";
+      this.config = VARIANTS[this.variant];
+    }
+    const config = this.config;
 
     const shadow = new Sprite({
       resource: resoures.images.shadow,
@@ -120,7 +175,10 @@ export class NPC extends GameObject {
     const body = new Sprite({
       frameSize: config.frameSize,
       hFrames: config.hFrames,
-      resource: resoures.images[config.resource],
+      resource:
+        this.art && config.resource === "custom"
+          ? customArtResource(this.art)
+          : resoures.images[config.resource],
       position: config.offset.duplicate(),
       animations: config.animated
         ? new Animations({
@@ -136,7 +194,11 @@ export class NPC extends GameObject {
   }
 
   get displayName(): string {
-    return NPC_DIALOGUE[this.variant]?.name ?? this.variant;
+    return (
+      this.customName ??
+      NPC_DIALOGUE[this.variant]?.name ??
+      this.variant
+    );
   }
 
   getInteractionBounds(): {
@@ -145,7 +207,7 @@ export class NPC extends GameObject {
     width: number;
     height: number;
   } {
-    const config = VARIANTS[this.variant];
+    const config = this.config;
     return {
       x: this.position.x + config.offset.x,
       y: this.position.y + config.offset.y,
@@ -157,7 +219,9 @@ export class NPC extends GameObject {
   randomPhrase(): string {
     if (this.customDialogue) return this.customDialogue;
     const phrases =
-      NPC_DIALOGUE[this.variant]?.phrases ?? NPC_DIALOGUE.knight.phrases;
+      this.art
+        ? CUSTOM_NPC_PHRASES
+        : NPC_DIALOGUE[this.variant]?.phrases ?? NPC_DIALOGUE.knight.phrases;
     return phrases[Math.floor(Math.random() * phrases.length)];
   }
 }

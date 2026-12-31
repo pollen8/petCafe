@@ -16,7 +16,7 @@ export type MapObject = {
   questId?: string;
   /** Resource key in Resources.ts (generic Pickup) */
   resource?: string;
-  /** Designer art name for custom Sprite/Pickup objects: /art/<art>.png */
+  /** Designer art name for custom Sprite/Pickup/NPC objects: /art/<art>.png */
   art?: string;
   /** Exit portal destination: id of the map to load */
   targetMap?: string;

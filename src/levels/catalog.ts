@@ -426,7 +426,12 @@ export function makeArtPlaceable(args: {
     key: `Art:${type}:${args.art}`,
     type,
     name,
-    label: type === "Pickup" ? `Pickup: ${name}` : name,
+    label:
+      type === "Pickup"
+        ? `Pickup: ${name}`
+        : type === "NPC"
+          ? `NPC: ${name}`
+          : name,
     image: `/art/${args.art}.png`,
     frameX: 0,
     frameY: 0,
