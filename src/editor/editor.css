@@ -469,6 +469,30 @@
   border-color: #3d63dd;
 }
 
+.editor-brush-thumb {
+  flex-shrink: 0;
+  align-self: center;
+  width: 32px;
+  height: 32px;
+  margin-left: 6px;
+  overflow: hidden;
+  border: 1px solid #3a3f4b;
+  border-radius: 3px;
+  background: #14161b;
+}
+
+.editor-brush-row.active .editor-brush-thumb {
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+.editor-brush-thumb-tile {
+  display: block;
+  width: 32px;
+  height: 32px;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+}
+
 .editor-brush-row .editor-brush-item {
   flex: 1;
   min-width: 0;

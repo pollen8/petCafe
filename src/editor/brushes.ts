@@ -682,6 +682,18 @@ export function previewWangPatternTile(
   );
 }
 
+export function brushPreviewTileIndex(brush: BrushDef): number | null {
+  if (brush.kind === "wang") {
+    const center = previewWangPatternTile(brush, 15);
+    if (center !== null) return center;
+    return brush.tiles[0]?.tile ?? null;
+  }
+  const centerIndex = brush.kind === "grid9" ? 4 : 15;
+  const center = brush.cells[centerIndex];
+  if (center !== null && center !== undefined) return center;
+  return brush.cells.find((cell) => cell !== null) ?? null;
+}
+
 export function pickWangTile(
   brush: WangBrush,
   corners: [number, number, number, number],

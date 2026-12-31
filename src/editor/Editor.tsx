@@ -53,6 +53,7 @@ import {
   GRID9_ROLES,
   GRID9_ROLE_LABELS,
   PAINT_LAYERS,
+  brushPreviewTileIndex,
   createGeneratedGridBrush,
   emptyTerrainMasks,
   findBrush,
@@ -2474,13 +2475,26 @@ export function Editor() {
         return (
           <SidebarSection title="Brush" {...dragProps}>
               <div className="editor-brush-list">
-                {brushes.map((brush) => (
+                {brushes.map((brush) => {
+                  const def = TILESETS.find(
+                    (tileset) => tileset.source === brush.tileset
+                  );
+                  const previewTileIndex = brushPreviewTileIndex(brush);
+                  return (
                   <div
                     key={brush.id}
                     className={`editor-brush-row${
                       brush.id === selectedBrushId ? " active" : ""
                     }`}
                   >
+                    <span className="editor-brush-thumb" aria-hidden="true">
+                      {def && previewTileIndex !== null && (
+                        <span
+                          className="editor-brush-thumb-tile"
+                          style={tileSwatchStyle(def, previewTileIndex)}
+                        />
+                      )}
+                    </span>
                     <button
                       className="editor-brush-item"
                       onClick={() => {
@@ -2509,7 +2523,8 @@ export function Editor() {
                       ×
                     </button>
                   </div>
-                ))}
+                  );
+                })}
               </div>
               {activeBrush && (
                 <div className="editor-brush-detail">
