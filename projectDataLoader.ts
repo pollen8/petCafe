@@ -3,6 +3,8 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { RESOURCE_PATHS } from "./src/gameData/resourcePaths.ts";
 import { TILESETS } from "./src/levels/catalog.ts";
+import { buildAssetManifest } from "./assetManifest.ts";
+import type { AssetManifest } from "./src/assets/types.ts";
 import type { Map } from "./src/levels/types.ts";
 import type {
   AssetInventory,
@@ -44,7 +46,11 @@ export type ProjectOverrides = {
   extraPublicFiles?: string[];
 };
 
-export type GameLoadOptions = ProjectOverrides & { gameId?: string };
+export type GameLoadOptions = ProjectOverrides & {
+  gameId?: string;
+  /** Pre-generated manifest for validation, avoiding repeated scanning. */
+  manifest?: AssetManifest;
+};
 
 const GAME_DATA_FILES = [
   "items",
@@ -230,7 +236,8 @@ function listPublicFiles(dir: string, base = ""): string[] {
 
 function buildAssets(
   extraArtNames: string[] = [],
-  extraPublicFiles: string[] = []
+  extraPublicFiles: string[] = [],
+  manifest?: AssetManifest
 ): AssetInventory {
   const publicFiles = new Set([...listPublicFiles(PUBLIC_DIR), ...extraPublicFiles]);
   const artNames = new Set(
@@ -248,6 +255,7 @@ function buildAssets(
     audioPaths,
     resourceKeys: new Set(Object.keys(RESOURCE_PATHS)),
     resourcePaths: RESOURCE_PATHS,
+    ...(manifest ? { manifest } : {}),
   };
 }
 
@@ -309,6 +317,7 @@ export async function loadProjectData(
   options: GameLoadOptions = {}
 ): Promise<ProjectDataInput> {
   const gameId = options.gameId ?? getActiveGameId();
+  const manifest = options.manifest ?? buildAssetManifest().manifest;
   const gameData = readGameDataDocuments(gameId, {
     ...(options.replaceGameData ?? {}),
     ...(options.replaceQuests !== undefined
@@ -325,7 +334,11 @@ export async function loadProjectData(
     quests: gameData.quests,
     maps,
     tilesets: TILESETS,
-    assets: buildAssets(options.extraArtNames, options.extraPublicFiles),
+    assets: buildAssets(
+      options.extraArtNames,
+      options.extraPublicFiles,
+      manifest
+    ),
     dataFiles: {
       items: gameDataFilePath(gameId, "items"),
       npcs: gameDataFilePath(gameId, "npcs"),
@@ -337,6 +350,24 @@ export async function loadProjectData(
   };
 }
 
+function summarizeIssues(issues: ValidationIssue[]) {
+  return {
+    issues,
+    errors: issues.filter((issue) => issue.severity === "error"),
+    warnings: issues.filter((issue) => issue.severity === "warning"),
+  };
+}
+
+export function validateAssetManifestDocument(): {
+  manifest: AssetManifest;
+  issues: ValidationIssue[];
+  errors: ValidationIssue[];
+  warnings: ValidationIssue[];
+} {
+  const { manifest, issues } = buildAssetManifest();
+  return { manifest, ...summarizeIssues(issues) };
+}
+
 export async function validateProjectWithOverrides(
   overrides: GameLoadOptions = {}
 ): Promise<{
@@ -346,12 +377,15 @@ export async function validateProjectWithOverrides(
   gameId: string;
 }> {
   const gameId = overrides.gameId ?? getActiveGameId();
-  const data = await loadProjectData({ ...overrides, gameId });
-  const issues = validateProject(data);
+  const manifestResult = buildAssetManifest();
+  const data = await loadProjectData({
+    ...overrides,
+    gameId,
+    manifest: manifestResult.manifest,
+  });
+  const issues = [...manifestResult.issues, ...validateProject(data)];
   return {
-    issues,
-    errors: issues.filter((issue) => issue.severity === "error"),
-    warnings: issues.filter((issue) => issue.severity === "warning"),
+    ...summarizeIssues(issues),
     gameId,
   };
 }
@@ -407,7 +441,7 @@ export function readLibraryDocuments(): LibraryDocuments {
   };
 }
 
-export function validateLibrary(): {
+function validateLibraryWithManifest(manifest: AssetManifest): {
   issues: ValidationIssue[];
   errors: ValidationIssue[];
   warnings: ValidationIssue[];
@@ -422,7 +456,7 @@ export function validateLibrary(): {
     quests: { schemaVersion: 1, quests: [] },
     maps: [],
     tilesets: TILESETS,
-    assets: buildAssets(),
+    assets: buildAssets([], [], manifest),
     dataFiles: {
       items: "library/data/items.json",
       npcs: "library/data/npcs.json",
@@ -432,14 +466,28 @@ export function validateLibrary(): {
       quests: "library/data/quests.json",
     },
   });
-  return {
-    issues,
-    errors: issues.filter((issue) => issue.severity === "error"),
-    warnings: issues.filter((issue) => issue.severity === "warning"),
-  };
+  return summarizeIssues(issues);
+}
+
+export function validateLibrary(): {
+  issues: ValidationIssue[];
+  errors: ValidationIssue[];
+  warnings: ValidationIssue[];
+} {
+  const manifestResult = buildAssetManifest();
+  const issues = [
+    ...manifestResult.issues,
+    ...validateLibraryWithManifest(manifestResult.manifest).issues,
+  ];
+  return summarizeIssues(issues);
 }
 
 export async function validateAllProjects(): Promise<{
+  manifest: {
+    issues: ValidationIssue[];
+    errors: ValidationIssue[];
+    warnings: ValidationIssue[];
+  };
   games: Array<{
     gameId: string;
     issues: ValidationIssue[];
@@ -452,9 +500,14 @@ export async function validateAllProjects(): Promise<{
     warnings: ValidationIssue[];
   };
 }> {
+  const manifestResult = buildAssetManifest();
   const games = [];
   for (const manifest of listGameManifests()) {
-    const result = await validateProjectWithOverrides({ gameId: manifest.id });
+    const data = await loadProjectData({
+      gameId: manifest.id,
+      manifest: manifestResult.manifest,
+    });
+    const result = summarizeIssues(validateProject(data));
     games.push({
       gameId: manifest.id,
       issues: result.issues,
@@ -462,7 +515,11 @@ export async function validateAllProjects(): Promise<{
       warnings: result.warnings,
     });
   }
-  return { games, library: validateLibrary() };
+  return {
+    manifest: summarizeIssues(manifestResult.issues),
+    games,
+    library: validateLibraryWithManifest(manifestResult.manifest),
+  };
 }
 
 export function formatErrors(issues: ValidationIssue[]): string {

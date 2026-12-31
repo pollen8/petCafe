@@ -43,6 +43,7 @@ import {
   rectFromCells,
   type MarqueeRect,
 } from "./marquee";
+import { ASSET_MANIFEST } from "virtual:asset-manifest";
 import { QUESTS, QUEST_DOCUMENT } from "../quests/quests";
 import {
   ACTIVE_GAME,
@@ -1235,6 +1236,7 @@ export function Editor() {
         audio: AUDIO_DATABASE,
         quests: QUEST_DOCUMENT,
         maps: candidateMaps,
+        assets: { manifest: ASSET_MANIFEST },
       });
       const errors = issues.filter((issue) => issue.severity === "error");
       if (issues.length > 0) {

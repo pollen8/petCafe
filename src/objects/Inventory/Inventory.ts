@@ -2,7 +2,14 @@ import { events } from "../../Events";
 import { findItemByAlias, getItemDef } from "../../gameData";
 import { normalizeItemName } from "../../helpers/itemNames";
 import { GameObject } from "../../GameObject";
-import { type ResourceState, resoures } from "../../Resources";
+import {
+	getImageResourceForArt,
+	getImageResourceForResourceKey,
+	getImageResourceForSrc,
+	recordAssetFailure,
+	type ResourceState,
+} from "../../assets/runtime";
+import { resoures } from "../../Resources";
 import { Vector2 } from "../../Vector2";
 import type { SavedInventoryItem } from "../../save/types";
 import { Button } from "./Button";
@@ -17,29 +24,11 @@ type InventoryStack = {
 };
 
 function resourceFromArt(art: string): ResourceState {
-	const image = new Image();
-	const state: ResourceState = { image, isLoaded: false };
-	image.onload = () => {
-		state.isLoaded = true;
-	};
-	image.onerror = () => {
-		console.warn(`Inventory art failed to load: /art/${art}.png`);
-	};
-	image.src = `/art/${encodeURIComponent(art)}.png`;
-	return state;
+	return getImageResourceForArt(art, 16, 16);
 }
 
 function resourceFromSrc(src: string): ResourceState {
-	const image = new Image();
-	const state: ResourceState = { image, isLoaded: false };
-	image.onload = () => {
-		state.isLoaded = true;
-	};
-	image.onerror = () => {
-		console.warn(`Inventory image failed to load: ${src}`);
-	};
-	image.src = src;
-	return state;
+	return getImageResourceForSrc(src, 16, 16);
 }
 
 export class Inventory extends GameObject {
@@ -112,19 +101,32 @@ export class Inventory extends GameObject {
 	}
 	getSnapshot(): SavedInventoryItem[] {
 		return this.items.map((item) => {
-			const src = item.resource.image.getAttribute("src") ?? "";
-			const artMatch = src.match(/\/art\/([^/]+\.png)$/);
-			const art = artMatch ? decodeURIComponent(artMatch[1]) : undefined;
-			const resourceKey = Object.entries(resoures.images).find(
-				([, state]) => state.image.src === item.resource.image.src
-			)?.[0];
+			const stateSrc =
+				item.resource.src ?? item.resource.image.getAttribute("src") ?? "";
+			const imageSrc = item.resource.image.getAttribute("src") ?? "";
+			const artMatch = stateSrc.match(/\/art\/([^/]+\.png)$/);
+			const art = artMatch
+				? decodeURIComponent(artMatch[1])
+				: stateSrc.startsWith("art:")
+					? stateSrc.slice("art:".length)
+					: undefined;
+			const resourceKey =
+				(stateSrc.startsWith("resource:")
+					? stateSrc.slice("resource:".length)
+					: undefined) ??
+				Object.entries(resoures.images).find(([, state]) =>
+					item.resource.assetId
+						? state.assetId === item.resource.assetId
+						: state.src === item.resource.src
+				)?.[0];
+			const saveableSrc = imageSrc.startsWith("/") ? imageSrc : "";
 			return {
 				...(item.itemId ? { itemId: item.itemId } : {}),
 				name: item.name,
 				count: item.count,
 				...(art ? { art } : {}),
 				...(resourceKey ? { resourceKey } : {}),
-				...(src ? { src } : {}),
+				...(saveableSrc ? { src: saveableSrc } : {}),
 			};
 		});
 	}
@@ -145,16 +147,20 @@ export class Inventory extends GameObject {
 			if (art) {
 				resource = resourceFromArt(art);
 			} else if (resourceKey) {
-				resource = resoures.images[resourceKey];
+				resource = getImageResourceForResourceKey(resourceKey, 16, 16);
 			} else if (item.src) {
 				resource = resourceFromSrc(item.src);
 			} else if (itemDef?.art) {
 				resource = resourceFromArt(itemDef.art);
 			} else if (itemDef?.resourceKey) {
-				resource = resoures.images[itemDef.resourceKey];
+				resource = getImageResourceForResourceKey(itemDef.resourceKey, 16, 16);
 			}
 			if (!resource) {
-				console.warn(`Inventory item resource not found: ${displayName}`);
+				recordAssetFailure({
+					key: `inventory:${displayName}`,
+					label: `inventory:${displayName}`,
+					error: "inventory item has no art, resource key, or source",
+				});
 				continue;
 			}
 			this.addStack(resource, displayName, item.count, itemId);

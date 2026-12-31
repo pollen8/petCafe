@@ -1,15 +1,14 @@
+import { getImageResourceForArt, type ResourceState } from "../../assets/runtime";
 import { GameObject } from "../../GameObject";
 import { Vector2 } from "../../Vector2";
 
 /**
  * A static map object created in the editor from a designer PNG.
- * The image is loaded directly from /art/<art>.png so newly saved
- * designer art works without rebuilding a resource manifest.
+ * Resolved through the asset manifest (with a visible fallback if missing).
  */
 export class ArtObject extends GameObject {
   public readonly art: string;
-  private readonly image = new Image();
-  private loaded = false;
+  private readonly resource: ResourceState;
   public readonly width: number;
   public readonly height: number;
 
@@ -30,13 +29,7 @@ export class ArtObject extends GameObject {
     this.art = art;
     this.width = w;
     this.height = h;
-    this.image.onload = () => {
-      this.loaded = true;
-    };
-    this.image.onerror = () => {
-      console.warn(`Custom object image failed to load: /art/${art}.png`);
-    };
-    this.image.src = `/art/${encodeURIComponent(art)}.png`;
+    this.resource = getImageResourceForArt(art, w, h);
   }
 
   public drawImage(
@@ -44,7 +37,7 @@ export class ArtObject extends GameObject {
     drawPosX: number,
     drawPosY: number
   ) {
-    if (!this.loaded) return;
-    ctx.drawImage(this.image, drawPosX, drawPosY, this.width, this.height);
+    if (!this.resource.isLoaded) return;
+    ctx.drawImage(this.resource.image, drawPosX, drawPosY, this.width, this.height);
   }
 }

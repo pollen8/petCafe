@@ -42,7 +42,7 @@ Working roadmap derived from comparing PetCafe with open-source and commercial 2
 - **First slice:** state object covering map + hero + inventory + quests + collected pickups, autosaved and restored on reload.
 - **Done when:** quitting/reloading and changing maps preserves all player progress and world changes.
 
-- [ ] 3. Asset manifest, loading/error UX, import metadata
+- [x] 3. Asset manifest, loading/error UX, import metadata
 **Impact:** High · **Complexity:** M
 
 - Generate a central typed manifest for images, audio, and tilesets with dimensions, frame grid, pivot, tags, and events.
@@ -51,11 +51,11 @@ Working roadmap derived from comparing PetCafe with open-source and commercial 2
 - **Touches:** `src/Resources.ts`, `designerPlugin.ts`, `mapEditorPlugin.ts`, `public/art/`, `public/tiles/`
 - **First slice:** generated image/tileset manifest + preload + missing-asset fallback.
 - **Delivery subtasks:**
-  - [ ] 3.1 Define central manifest schema and authored metadata format; implement deterministic generator and dev watching.
-  - [ ] 3.2 Integrate manifest into the shared validator and make production builds fail on unresolved references.
-  - [ ] 3.3 Implement runtime asset resolver, active-game preloading, loading-screen progress, and missing-asset fallbacks.
-  - [ ] 3.4 Migrate existing image/audio/tileset consumers (`Resources`, art objects, NPCs/items, tilesets, audio) to the resolver.
-  - [ ] 3.5 Add frame-grid/pivot/tags/events support and migrate animations and audio playback to use it.
+  - [x] 3.1 Define central manifest schema and authored metadata format; implement deterministic generator and dev watching.
+  - [x] 3.2 Integrate manifest into the shared validator and make production builds fail on unresolved references.
+  - [x] 3.3 Implement runtime asset resolver, active-game preloading, loading-screen progress, and missing-asset fallbacks.
+  - [x] 3.4 Migrate existing image/audio/tileset consumers (`Resources`, art objects, NPCs/items, tilesets, audio) to the resolver.
+  - [x] 3.5 Add frame-grid/pivot/tags/events support and migrate animations and audio playback to use it.
 - **Done when:** the game never starts silently with missing assets, and new Designer art appears in the manifest automatically.
 
 - [ ] 4. Headless tests + content lint

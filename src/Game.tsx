@@ -12,6 +12,13 @@ import {
 import type { GameSnapshot } from "./save/types";
 import type { EventName } from "./Events";
 import { ACTIVE_GAME } from "./gameData";
+import { preloadActiveGameAssets } from "./assets/preload";
+import {
+  getAssetLoadFailures,
+  onAssetFailuresChange,
+  type AssetLoadFailure,
+  type PreloadProgress,
+} from "./assets/runtime";
 
 const baseWidth = 300;
 const baseHeight = 180;
@@ -51,10 +58,25 @@ const Game = () => {
   const ref = useRef<HTMLCanvasElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadingStage, setLoadingStage] = useState<"assets" | "restore">(
+    "assets"
+  );
+  const [preloadProgress, setPreloadProgress] = useState<PreloadProgress>({
+    loaded: 0,
+    total: 0,
+    bytesLoaded: 0,
+    bytesTotal: 0,
+    failures: [],
+  });
+  const [assetFailures, setAssetFailures] = useState<AssetLoadFailure[]>(
+    () => getAssetLoadFailures()
+  );
 
   useEffect(() => {
     mainScene.setPaused(loading || menuOpen);
   }, [loading, menuOpen]);
+
+  useEffect(() => onAssetFailuresChange(setAssetFailures), []);
 
   useEffect(() => {
     const canvas = ref.current;
@@ -151,7 +173,25 @@ const Game = () => {
     };
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
-    void restoreAutosave();
+    const initialize = async () => {
+      try {
+        const progress = await preloadActiveGameAssets((nextProgress) => {
+          if (cancelled) return;
+          setPreloadProgress(nextProgress);
+          setAssetFailures(nextProgress.failures);
+        });
+        if (cancelled) return;
+        setPreloadProgress(progress);
+        setAssetFailures(progress.failures);
+      } catch (error) {
+        console.warn("Asset preload failed; continuing with fallbacks.", error);
+      }
+      if (cancelled) return;
+      setLoadingStage("restore");
+      await restoreAutosave();
+    };
+
+    void initialize();
 
     const loop = new GameLoop(update, draw);
     loop.start();
@@ -178,6 +218,11 @@ const Game = () => {
     const snapshot = mainScene.captureGameState();
     if (snapshot) saveAutosave(snapshot, ACTIVE_GAME.id);
   };
+
+  const preloadPercent =
+    preloadProgress.total > 0
+      ? Math.round((preloadProgress.loaded / preloadProgress.total) * 100)
+      : 0;
 
   return (
     <>
@@ -209,11 +254,55 @@ const Game = () => {
             aria-live="polite"
           >
             <span className="game-loading-spinner" aria-hidden="true" />
-            <div className="game-loading-text">
-              <strong>Loading game…</strong>
-              <span>Restoring your saved progress</span>
+            <div className="game-loading-content">
+              <div className="game-loading-text">
+                <strong>
+                  {loadingStage === "assets"
+                    ? "Loading game assets…"
+                    : "Loading game…"}
+                </strong>
+                <span>
+                  {loadingStage === "assets"
+                    ? preloadProgress.total > 0
+                      ? `${preloadProgress.loaded} / ${preloadProgress.total} assets`
+                      : "Discovering game assets"
+                    : "Restoring your saved progress"}
+                </span>
+              </div>
+              {loadingStage === "assets" && preloadProgress.total > 0 && (
+                <div
+                  className="game-loading-progress"
+                  role="progressbar"
+                  aria-label="Asset loading progress"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={preloadPercent}
+                >
+                  <div
+                    className="game-loading-progress-bar"
+                    style={{ width: `${preloadPercent}%` }}
+                  />
+                </div>
+              )}
             </div>
           </div>
+        </div>
+      )}
+      {assetFailures.length > 0 && (
+        <div className="game-asset-warning" role="alert">
+          <strong>
+            Missing or failed assets ({assetFailures.length})
+          </strong>
+          <span>
+            {assetFailures
+              .slice(0, 6)
+              .map((failure) => failure.label)
+              .join(", ")}
+            {assetFailures.length > 6
+              ? ` +${assetFailures.length - 6} more`
+              : ""}{" "}
+            — visible placeholders are shown where needed.
+          </span>
         </div>
       )}
       <GameMenu

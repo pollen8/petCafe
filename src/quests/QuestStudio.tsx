@@ -12,6 +12,7 @@ import {
   itemImagePath,
 } from "../gameData";
 import type { MapObject } from "../levels/types";
+import { ASSET_MANIFEST } from "virtual:asset-manifest";
 import { findPlaceableForObject } from "../levels/catalog";
 import { fetchMaps, type MapFileEntry } from "../editor/api";
 import { AppBrand } from "../ui/AppBrand";
@@ -508,6 +509,7 @@ export function QuestStudio() {
       audio: AUDIO_DATABASE,
       quests: { schemaVersion: 1, quests: cleaned },
       maps: maps.map((entry) => ({ file: entry.file, map: entry.map })),
+      assets: { manifest: ASSET_MANIFEST },
     });
     const errors = issues.filter((issue) => issue.severity === "error");
     if (errors.length > 0) {

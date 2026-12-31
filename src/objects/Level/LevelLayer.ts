@@ -1,9 +1,9 @@
 import type { Camera } from "../../Camera";
+import { getImageResourceForTileset, type ResourceState } from "../../assets/runtime";
 import { events } from "../../Events";
 import { GameObject, type GameObjectProps } from "../../GameObject";
 import { gridCells } from "../../helpers/grid";
 import type { Map } from "../../levels/types";
-import { resoures } from "../../Resources";
 import { Sprite } from "../../Sprite";
 import type { Vector2 } from "../../Vector2";
 import { Tile } from "../Tile/Tile";
@@ -50,8 +50,14 @@ export class LevelLayer extends GameObject {
     });
   }
 
-  private findResource(tileset: Map["tilesets"][number]) {
-    return resoures.images[tileset.source];
+  private findResource(
+    tileset: Map["tilesets"][number]
+  ): ResourceState {
+    return getImageResourceForTileset(
+      tileset.source,
+      tileset.tilewidth,
+      tileset.tileheight
+    );
   }
 
   private getTilesetSprite(

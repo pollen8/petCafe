@@ -6,6 +6,7 @@ import {
   NPC_DATABASE,
 } from "../gameData";
 import { QUEST_DOCUMENT } from "../quests/quests";
+import { ASSET_MANIFEST } from "virtual:asset-manifest";
 import {
   formatValidationIssues,
   validateRuntimeMap,
@@ -22,6 +23,8 @@ const runtimeData = {
   quests: QUEST_DOCUMENT,
 };
 
+const runtimeAssets = { manifest: ASSET_MANIFEST };
+
 let registriesChecked = false;
 
 function reportIssues(context: string, issues: ValidationIssue[]): void {
@@ -37,14 +40,14 @@ function reportIssues(context: string, issues: ValidationIssue[]): void {
 export function validateRuntimeRegistriesOnce(): ValidationIssue[] {
   if (registriesChecked) return [];
   registriesChecked = true;
-  const issues = validateRuntimeRegistries(runtimeData);
+  const issues = validateRuntimeRegistries(runtimeData, runtimeAssets);
   reportIssues("game data", issues);
   return issues;
 }
 
 export function validateRuntimeMapFile(file: string, map: unknown): ValidationIssue[] {
   validateRuntimeRegistriesOnce();
-  const issues = validateRuntimeMap(map, file, runtimeData);
+  const issues = validateRuntimeMap(map, file, runtimeData, runtimeAssets);
   reportIssues(`map ${file}`, issues);
   return issues;
 }

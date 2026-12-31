@@ -1,0 +1,1300 @@
+{
+  "schemaVersion": 1,
+  "assets": {
+    "audio.item-pickup": {
+      "id": "audio.item-pickup",
+      "kind": "audio",
+      "src": "/audio/item-pickup.wav",
+      "sourcePath": "public/audio/item-pickup.wav",
+      "mime": "audio/wav",
+      "bytes": 4012,
+      "hash": "sha256:3742e13e534f1d1f783e34d35ab965cf9dc225eb11c528fb5c15d63417524b00",
+      "tags": [
+        "item",
+        "sfx"
+      ],
+      "aliases": [
+        "audio.src:/audio/item-pickup.wav"
+      ],
+      "audio": {
+        "durationMs": 90,
+        "loop": false
+      }
+    },
+    "audio.quest-accepted": {
+      "id": "audio.quest-accepted",
+      "kind": "audio",
+      "src": "/audio/quest-accepted.wav",
+      "sourcePath": "public/audio/quest-accepted.wav",
+      "mime": "audio/wav",
+      "bytes": 7100,
+      "hash": "sha256:fae6584a0314d654924e8de1423741edc1fa9bcd8b5255cf4a3dcacd0d60904b",
+      "tags": [
+        "quest",
+        "sfx",
+        "ui"
+      ],
+      "aliases": [
+        "audio.src:/audio/quest-accepted.wav"
+      ],
+      "audio": {
+        "durationMs": 160,
+        "loop": false
+      }
+    },
+    "audio.quest-completed": {
+      "id": "audio.quest-completed",
+      "kind": "audio",
+      "src": "/audio/quest-completed.wav",
+      "sourcePath": "public/audio/quest-completed.wav",
+      "mime": "audio/wav",
+      "bytes": 9746,
+      "hash": "sha256:16990013c0d6f28ab0398b740776e8d8084ea480c75ef5104a89564270ac7595",
+      "tags": [
+        "quest",
+        "sfx",
+        "ui"
+      ],
+      "aliases": [
+        "audio.src:/audio/quest-completed.wav"
+      ],
+      "audio": {
+        "durationMs": 220,
+        "loop": false
+      }
+    },
+    "image.art.blue-tent": {
+      "id": "image.art.blue-tent",
+      "kind": "image",
+      "src": "/art/blue-tent.png",
+      "sourcePath": "public/art/blue-tent.png",
+      "mime": "image/png",
+      "bytes": 567,
+      "hash": "sha256:e24fe553b99b9b7e164e1313fdca58c2e1f52243fa155d7853735029f2cd9817",
+      "tags": [],
+      "aliases": [
+        "src:/art/blue-tent.png",
+        "art:blue-tent"
+      ],
+      "image": {
+        "width": 48,
+        "height": 48
+      }
+    },
+    "image.art.campfire": {
+      "id": "image.art.campfire",
+      "kind": "image",
+      "src": "/art/campfire.png",
+      "sourcePath": "public/art/campfire.png",
+      "mime": "image/png",
+      "bytes": 535,
+      "hash": "sha256:2187ddf4bfec3f45d35bca4a2ba3bd0b50c76be1ef81dc8026c90c3381224a6c",
+      "tags": [],
+      "aliases": [
+        "src:/art/campfire.png",
+        "art:campfire"
+      ],
+      "image": {
+        "width": 32,
+        "height": 32
+      }
+    },
+    "image.art.camping-bench": {
+      "id": "image.art.camping-bench",
+      "kind": "image",
+      "src": "/art/camping-bench.png",
+      "sourcePath": "public/art/camping-bench.png",
+      "mime": "image/png",
+      "bytes": 368,
+      "hash": "sha256:69f2c01ca451e4fd44a5b23d3e00be750fad2f21d488759a60e3272ab99bedec",
+      "tags": [],
+      "aliases": [
+        "src:/art/camping-bench.png",
+        "art:camping-bench"
+      ],
+      "image": {
+        "width": 32,
+        "height": 32
+      }
+    },
+    "image.art.cat": {
+      "id": "image.art.cat",
+      "kind": "image",
+      "src": "/art/cat.png",
+      "sourcePath": "public/art/cat.png",
+      "mime": "image/png",
+      "bytes": 582,
+      "hash": "sha256:0a7c0980e839f6d4b9d5c4d38e49b6659d42643a358d0b122897026ac9182544",
+      "tags": [],
+      "aliases": [
+        "src:/art/cat.png",
+        "art:cat"
+      ],
+      "image": {
+        "width": 48,
+        "height": 48
+      }
+    },
+    "image.art.cat-less-demented": {
+      "id": "image.art.cat-less-demented",
+      "kind": "image",
+      "src": "/art/cat-less-demented.png",
+      "sourcePath": "public/art/cat-less-demented.png",
+      "mime": "image/png",
+      "bytes": 582,
+      "hash": "sha256:0a7c0980e839f6d4b9d5c4d38e49b6659d42643a358d0b122897026ac9182544",
+      "tags": [],
+      "aliases": [
+        "src:/art/cat-less-demented.png",
+        "art:cat-less-demented"
+      ],
+      "image": {
+        "width": 48,
+        "height": 48
+      }
+    },
+    "image.art.cave-girl": {
+      "id": "image.art.cave-girl",
+      "kind": "image",
+      "src": "/art/cave-girl.png",
+      "sourcePath": "public/art/cave-girl.png",
+      "mime": "image/png",
+      "bytes": 501,
+      "hash": "sha256:132c5e500f04f9434e0249db9ddae631becfd8b36ed771e3e97533c854410021",
+      "tags": [],
+      "aliases": [
+        "src:/art/cave-girl.png",
+        "art:cave-girl"
+      ],
+      "image": {
+        "width": 32,
+        "height": 32
+      }
+    },
+    "image.art.ct": {
+      "id": "image.art.ct",
+      "kind": "image",
+      "src": "/art/ct.png",
+      "sourcePath": "public/art/ct.png",
+      "mime": "image/png",
+      "bytes": 126,
+      "hash": "sha256:0f4860d85f00a2384f4aac2d84db73403fade663842ae80a558d49a6e10815c3",
+      "tags": [],
+      "aliases": [
+        "src:/art/ct.png",
+        "art:ct"
+      ],
+      "image": {
+        "width": 32,
+        "height": 32
+      }
+    },
+    "image.art.fido-s-grave": {
+      "id": "image.art.fido-s-grave",
+      "kind": "image",
+      "src": "/art/fido-s-grave.png",
+      "sourcePath": "public/art/fido-s-grave.png",
+      "mime": "image/png",
+      "bytes": 498,
+      "hash": "sha256:7562c50b071d5ce6f928da5554f222c6b363ff0595b3d941c32b112cf471a491",
+      "tags": [],
+      "aliases": [
+        "src:/art/fido-s-grave.png",
+        "art:fido-s-grave"
+      ],
+      "image": {
+        "width": 32,
+        "height": 32
+      }
+    },
+    "image.art.house": {
+      "id": "image.art.house",
+      "kind": "image",
+      "src": "/art/house.png",
+      "sourcePath": "public/art/house.png",
+      "mime": "image/png",
+      "bytes": 417,
+      "hash": "sha256:9be957fc9c57b9651e165c62ea372cc744d992b2aeee952c31dbc1d755f01ea5",
+      "tags": [],
+      "aliases": [
+        "src:/art/house.png",
+        "art:house"
+      ],
+      "image": {
+        "width": 32,
+        "height": 32
+      }
+    },
+    "image.art.lampost": {
+      "id": "image.art.lampost",
+      "kind": "image",
+      "src": "/art/lampost.png",
+      "sourcePath": "public/art/lampost.png",
+      "mime": "image/png",
+      "bytes": 255,
+      "hash": "sha256:ab52a1d05424d39bc8a4bc2d8a6199359f9059a00d1a41b84f6ccbdb165c7b93",
+      "tags": [],
+      "aliases": [
+        "src:/art/lampost.png",
+        "art:lampost"
+      ],
+      "image": {
+        "width": 32,
+        "height": 32
+      }
+    },
+    "image.art.purple-gem": {
+      "id": "image.art.purple-gem",
+      "kind": "image",
+      "src": "/art/purple-gem.png",
+      "sourcePath": "public/art/purple-gem.png",
+      "mime": "image/png",
+      "bytes": 478,
+      "hash": "sha256:7f081e70f6de775ad578e15137edca738741d53056c0d0afac8721d887ec0b6f",
+      "tags": [],
+      "aliases": [
+        "src:/art/purple-gem.png",
+        "art:purple-gem"
+      ],
+      "image": {
+        "width": 32,
+        "height": 32
+      }
+    },
+    "image.art.tree-bundle1": {
+      "id": "image.art.tree-bundle1",
+      "kind": "image",
+      "src": "/art/tree-bundle1.png",
+      "sourcePath": "public/art/tree-bundle1.png",
+      "mime": "image/png",
+      "bytes": 569,
+      "hash": "sha256:bf13550bea207d338ba7674c3efda12a8f6178ac51dd634088ec1bacb59f63b4",
+      "tags": [],
+      "aliases": [
+        "src:/art/tree-bundle1.png",
+        "art:tree-bundle1"
+      ],
+      "image": {
+        "width": 32,
+        "height": 32
+      }
+    },
+    "image.art.tree1": {
+      "id": "image.art.tree1",
+      "kind": "image",
+      "src": "/art/tree1.png",
+      "sourcePath": "public/art/tree1.png",
+      "mime": "image/png",
+      "bytes": 764,
+      "hash": "sha256:cff9bcb790603387a273b04195c6466bf725ac82a958e96dcdbc1e7338691bd3",
+      "tags": [],
+      "aliases": [
+        "src:/art/tree1.png",
+        "art:tree1"
+      ],
+      "image": {
+        "width": 32,
+        "height": 32
+      }
+    },
+    "image.art.untitled": {
+      "id": "image.art.untitled",
+      "kind": "image",
+      "src": "/art/untitled.png",
+      "sourcePath": "public/art/untitled.png",
+      "mime": "image/png",
+      "bytes": 764,
+      "hash": "sha256:cff9bcb790603387a273b04195c6466bf725ac82a958e96dcdbc1e7338691bd3",
+      "tags": [],
+      "aliases": [
+        "src:/art/untitled.png",
+        "art:untitled"
+      ],
+      "image": {
+        "width": 32,
+        "height": 32
+      }
+    },
+    "image.art.woodland-chick": {
+      "id": "image.art.woodland-chick",
+      "kind": "image",
+      "src": "/art/woodland-chick.png",
+      "sourcePath": "public/art/woodland-chick.png",
+      "mime": "image/png",
+      "bytes": 587,
+      "hash": "sha256:472eaac59e9b2a361df24a8c5cd154d08f4ecce3493a5767a135b28477d40ec2",
+      "tags": [],
+      "aliases": [
+        "src:/art/woodland-chick.png",
+        "art:woodland-chick"
+      ],
+      "image": {
+        "width": 32,
+        "height": 32
+      }
+    },
+    "image.Box": {
+      "id": "image.Box",
+      "kind": "image",
+      "src": "/Box.png",
+      "sourcePath": "public/Box.png",
+      "mime": "image/png",
+      "bytes": 402,
+      "hash": "sha256:6a8a0fba0b9c6fdd80bcd004c9a1c27f0767cb16be38e5c62e75091828380874",
+      "tags": [],
+      "aliases": [
+        "src:/Box.png",
+        "resource:box"
+      ],
+      "image": {
+        "width": 32,
+        "height": 32
+      }
+    },
+    "image.CookingPot": {
+      "id": "image.CookingPot",
+      "kind": "image",
+      "src": "/CookingPot.png",
+      "sourcePath": "public/CookingPot.png",
+      "mime": "image/png",
+      "bytes": 247,
+      "hash": "sha256:e3eab2fefa5974f320d23be3dac8b3f5913a5062e1fd5ecb32e7bc2ce68394d2",
+      "tags": [],
+      "aliases": [
+        "src:/CookingPot.png",
+        "resource:cookingPot"
+      ],
+      "image": {
+        "width": 32,
+        "height": 32
+      }
+    },
+    "image.frame": {
+      "id": "image.frame",
+      "kind": "image",
+      "src": "/frame.png",
+      "sourcePath": "public/frame.png",
+      "mime": "image/png",
+      "bytes": 180,
+      "hash": "sha256:a796a535e69ac05995a93c6694c832f91dd74e7c46a37829017966c356b48f9c",
+      "tags": [],
+      "aliases": [
+        "src:/frame.png",
+        "resource:frame"
+      ],
+      "image": {
+        "width": 32,
+        "height": 32
+      }
+    },
+    "image.Octopus": {
+      "id": "image.Octopus",
+      "kind": "image",
+      "src": "/Octopus.png",
+      "sourcePath": "public/Octopus.png",
+      "mime": "image/png",
+      "bytes": 594,
+      "hash": "sha256:d7cc71f976c81f0b5c9302adb9acb023c216d45934a233d57276147a000d77df",
+      "tags": [],
+      "aliases": [
+        "src:/Octopus.png",
+        "resource:octopus"
+      ],
+      "image": {
+        "width": 32,
+        "height": 32
+      }
+    },
+    "image.Portal": {
+      "id": "image.Portal",
+      "kind": "image",
+      "src": "/Portal.png",
+      "sourcePath": "public/Portal.png",
+      "mime": "image/png",
+      "bytes": 474,
+      "hash": "sha256:28ea1288191f0c10d4624b82bd1a7a34e58f80305ccb3972201fd03d5b7e5140",
+      "tags": [],
+      "aliases": [
+        "src:/Portal.png",
+        "resource:portal"
+      ],
+      "image": {
+        "width": 32,
+        "height": 32
+      }
+    },
+    "image.Shop": {
+      "id": "image.Shop",
+      "kind": "image",
+      "src": "/Shop.png",
+      "sourcePath": "public/Shop.png",
+      "mime": "image/png",
+      "bytes": 549,
+      "hash": "sha256:9e4813ab8be3559c5a9857f3a4717398bfc36954cd18a190dc6fcc01c2df6e49",
+      "tags": [],
+      "aliases": [
+        "src:/Shop.png",
+        "resource:shop"
+      ],
+      "image": {
+        "width": 32,
+        "height": 32
+      }
+    },
+    "image.sprites.bobin": {
+      "id": "image.sprites.bobin",
+      "kind": "image",
+      "src": "/sprites/bobin.png",
+      "sourcePath": "public/sprites/bobin.png",
+      "mime": "image/png",
+      "bytes": 19910,
+      "hash": "sha256:284fbbca0d041aa0d442bda48887e729ae00b2cc8dcf96cf7b79c6f51888b383",
+      "tags": [
+        "character",
+        "npc",
+        "spritesheet"
+      ],
+      "aliases": [
+        "src:/sprites/bobin.png",
+        "resource:bobin"
+      ],
+      "image": {
+        "width": 512,
+        "height": 64,
+        "grid": {
+          "frameWidth": 64,
+          "frameHeight": 64,
+          "columns": 8,
+          "rows": 1
+        },
+        "pivot": {
+          "x": 0.5,
+          "y": 0.5
+        }
+      }
+    },
+    "image.sprites.bunny": {
+      "id": "image.sprites.bunny",
+      "kind": "image",
+      "src": "/sprites/bunny.png",
+      "sourcePath": "public/sprites/bunny.png",
+      "mime": "image/png",
+      "bytes": 1603,
+      "hash": "sha256:0d13f4874665fbdbd9a55b12c5d4b5ce5d218b873a485034a08c64fafad67067",
+      "tags": [
+        "character",
+        "npc",
+        "spritesheet"
+      ],
+      "aliases": [
+        "src:/sprites/bunny.png",
+        "resource:bunny"
+      ],
+      "image": {
+        "width": 256,
+        "height": 32,
+        "grid": {
+          "frameWidth": 32,
+          "frameHeight": 32,
+          "columns": 8,
+          "rows": 1
+        },
+        "pivot": {
+          "x": 0.5,
+          "y": 0.5
+        }
+      }
+    },
+    "image.sprites.collision-block": {
+      "id": "image.sprites.collision-block",
+      "kind": "image",
+      "src": "/sprites/collision-block.png",
+      "sourcePath": "public/sprites/collision-block.png",
+      "mime": "image/png",
+      "bytes": 99,
+      "hash": "sha256:43538ee02970a042133827ddd65b8cc56d3e7b850cb9cde45f4c18e960b6201d",
+      "tags": [],
+      "aliases": [
+        "src:/sprites/collision-block.png",
+        "resource:collision"
+      ],
+      "image": {
+        "width": 16,
+        "height": 16
+      }
+    },
+    "image.sprites.exit": {
+      "id": "image.sprites.exit",
+      "kind": "image",
+      "src": "/sprites/exit.png",
+      "sourcePath": "public/sprites/exit.png",
+      "mime": "image/png",
+      "bytes": 277,
+      "hash": "sha256:546b09836b2ead09bfd19c58d6dc6a1a7e481ab00504c91fca2cda7302663d0f",
+      "tags": [],
+      "aliases": [
+        "src:/sprites/exit.png",
+        "resource:exit"
+      ],
+      "image": {
+        "width": 16,
+        "height": 16
+      }
+    },
+    "image.sprites.hero-sheet": {
+      "id": "image.sprites.hero-sheet",
+      "kind": "image",
+      "src": "/sprites/hero-sheet.png",
+      "sourcePath": "public/sprites/hero-sheet.png",
+      "mime": "image/png",
+      "bytes": 6573,
+      "hash": "sha256:6b058b4dc5cdbae73b670bf91552a3b30b6bd999a3b96ef4bf102c8667e0af2f",
+      "tags": [
+        "character",
+        "hero",
+        "spritesheet"
+      ],
+      "aliases": [
+        "src:/sprites/hero-sheet.png",
+        "resource:hero"
+      ],
+      "image": {
+        "width": 96,
+        "height": 256,
+        "grid": {
+          "frameWidth": 32,
+          "frameHeight": 32,
+          "columns": 3,
+          "rows": 8
+        },
+        "pivot": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "events": [
+          {
+            "name": "footstep",
+            "frame": 1
+          }
+        ]
+      }
+    },
+    "image.sprites.house": {
+      "id": "image.sprites.house",
+      "kind": "image",
+      "src": "/sprites/house.png",
+      "sourcePath": "public/sprites/house.png",
+      "mime": "image/png",
+      "bytes": 3785,
+      "hash": "sha256:32b8a154a316699a9f1df1cc5fc52d9e9c60e1fcddd24409d07bf65852b0be52",
+      "tags": [],
+      "aliases": [
+        "src:/sprites/house.png",
+        "resource:house"
+      ],
+      "image": {
+        "width": 128,
+        "height": 128
+      }
+    },
+    "image.sprites.knight-sheet-1": {
+      "id": "image.sprites.knight-sheet-1",
+      "kind": "image",
+      "src": "/sprites/knight-sheet-1.png",
+      "sourcePath": "public/sprites/knight-sheet-1.png",
+      "mime": "image/png",
+      "bytes": 1362,
+      "hash": "sha256:983a472d5309ea18a7c0d69476dc4aea3102bf2302a719bf3c3bd782ec437f65",
+      "tags": [
+        "character",
+        "npc",
+        "spritesheet"
+      ],
+      "aliases": [
+        "src:/sprites/knight-sheet-1.png",
+        "resource:knight"
+      ],
+      "image": {
+        "width": 64,
+        "height": 32,
+        "grid": {
+          "frameWidth": 32,
+          "frameHeight": 32,
+          "columns": 2,
+          "rows": 1
+        },
+        "pivot": {
+          "x": 0.5,
+          "y": 0.5
+        }
+      }
+    },
+    "image.sprites.rod": {
+      "id": "image.sprites.rod",
+      "kind": "image",
+      "src": "/sprites/rod.png",
+      "sourcePath": "public/sprites/rod.png",
+      "mime": "image/png",
+      "bytes": 385,
+      "hash": "sha256:a024ce757b487e780931a1552c4dbcb68114d9afde20223a9bf34cfcb5fabd09",
+      "tags": [],
+      "aliases": [
+        "src:/sprites/rod.png",
+        "resource:rod"
+      ],
+      "image": {
+        "width": 16,
+        "height": 16
+      }
+    },
+    "image.sprites.shadow": {
+      "id": "image.sprites.shadow",
+      "kind": "image",
+      "src": "/sprites/shadow.png",
+      "sourcePath": "public/sprites/shadow.png",
+      "mime": "image/png",
+      "bytes": 157,
+      "hash": "sha256:9f035739b5271961a1844163c0d0799fde68998c2c6bfa385e8f108477db0ce1",
+      "tags": [],
+      "aliases": [
+        "src:/sprites/shadow.png",
+        "resource:shadow"
+      ],
+      "image": {
+        "width": 32,
+        "height": 32
+      }
+    },
+    "image.stone": {
+      "id": "image.stone",
+      "kind": "image",
+      "src": "/stone.png",
+      "sourcePath": "public/stone.png",
+      "mime": "image/png",
+      "bytes": 579,
+      "hash": "sha256:92528977e27b374124068103fbeab680e9048ee1509d3021bd70714bb61073cc",
+      "tags": [],
+      "aliases": [
+        "src:/stone.png",
+        "resource:stone"
+      ],
+      "image": {
+        "width": 32,
+        "height": 32
+      }
+    },
+    "image.Storage": {
+      "id": "image.Storage",
+      "kind": "image",
+      "src": "/Storage.png",
+      "sourcePath": "public/Storage.png",
+      "mime": "image/png",
+      "bytes": 549,
+      "hash": "sha256:9e4813ab8be3559c5a9857f3a4717398bfc36954cd18a190dc6fcc01c2df6e49",
+      "tags": [],
+      "aliases": [
+        "src:/Storage.png",
+        "resource:storage"
+      ],
+      "image": {
+        "width": 32,
+        "height": 32
+      }
+    },
+    "image.tiles.dirt_path": {
+      "id": "image.tiles.dirt_path",
+      "kind": "image",
+      "src": "/tiles/dirt_path.png",
+      "sourcePath": "public/tiles/dirt_path.png",
+      "mime": "image/png",
+      "bytes": 916,
+      "hash": "sha256:90e314117ef74c47b359ceeedace8ec9772480eb4ac288f3437706b079b4db55",
+      "tags": [],
+      "aliases": [
+        "src:/tiles/dirt_path.png",
+        "resource:dirt_path"
+      ],
+      "image": {
+        "width": 48,
+        "height": 48
+      }
+    },
+    "image.tiles.generated.dark-cave-interior": {
+      "id": "image.tiles.generated.dark-cave-interior",
+      "kind": "image",
+      "src": "/tiles/generated/dark-cave-interior.png",
+      "sourcePath": "public/tiles/generated/dark-cave-interior.png",
+      "mime": "image/png",
+      "bytes": 3166,
+      "hash": "sha256:e8588c82f7a912fa7231b8ace92c7f3c271611b4ea56ebf236a54695ae87e30f",
+      "tags": [],
+      "aliases": [
+        "src:/tiles/generated/dark-cave-interior.png"
+      ],
+      "image": {
+        "width": 48,
+        "height": 272
+      }
+    },
+    "image.tiles.generated.dark-rock": {
+      "id": "image.tiles.generated.dark-rock",
+      "kind": "image",
+      "src": "/tiles/generated/dark-rock.png",
+      "sourcePath": "public/tiles/generated/dark-rock.png",
+      "mime": "image/png",
+      "bytes": 3512,
+      "hash": "sha256:dd89f5b7a45f7aac138a0c4d2e602df63582bc562824767029f248ca7e6f38d0",
+      "tags": [],
+      "aliases": [
+        "src:/tiles/generated/dark-rock.png"
+      ],
+      "image": {
+        "width": 48,
+        "height": 272
+      }
+    },
+    "image.tiles.generated.forest-grass": {
+      "id": "image.tiles.generated.forest-grass",
+      "kind": "image",
+      "src": "/tiles/generated/forest-grass.png",
+      "sourcePath": "public/tiles/generated/forest-grass.png",
+      "mime": "image/png",
+      "bytes": 9324,
+      "hash": "sha256:657f372f818cd457e6364155d998741aa3f9dc65b1f32fa60aeced7fa68d2f2c",
+      "tags": [],
+      "aliases": [
+        "src:/tiles/generated/forest-grass.png"
+      ],
+      "image": {
+        "width": 48,
+        "height": 272
+      }
+    },
+    "image.tiles.generated.green-grass": {
+      "id": "image.tiles.generated.green-grass",
+      "kind": "image",
+      "src": "/tiles/generated/green-grass.png",
+      "sourcePath": "public/tiles/generated/green-grass.png",
+      "mime": "image/png",
+      "bytes": 6475,
+      "hash": "sha256:f8532185c4db38829168e3609ebefd5e6afde187eba07adf389c0df79c7f26ec",
+      "tags": [],
+      "aliases": [
+        "src:/tiles/generated/green-grass.png"
+      ],
+      "image": {
+        "width": 48,
+        "height": 272
+      }
+    },
+    "image.tiles.generated.moss": {
+      "id": "image.tiles.generated.moss",
+      "kind": "image",
+      "src": "/tiles/generated/moss.png",
+      "sourcePath": "public/tiles/generated/moss.png",
+      "mime": "image/png",
+      "bytes": 6319,
+      "hash": "sha256:c6dbf896a8848009e686faab243caeb615fb785662fb830165d2d8b5d98f622c",
+      "tags": [],
+      "aliases": [
+        "src:/tiles/generated/moss.png"
+      ],
+      "image": {
+        "width": 48,
+        "height": 272
+      }
+    },
+    "image.tiles.generated.terrain": {
+      "id": "image.tiles.generated.terrain",
+      "kind": "image",
+      "src": "/tiles/generated/terrain.png",
+      "sourcePath": "public/tiles/generated/terrain.png",
+      "mime": "image/png",
+      "bytes": 9324,
+      "hash": "sha256:657f372f818cd457e6364155d998741aa3f9dc65b1f32fa60aeced7fa68d2f2c",
+      "tags": [],
+      "aliases": [
+        "src:/tiles/generated/terrain.png"
+      ],
+      "image": {
+        "width": 48,
+        "height": 272
+      }
+    },
+    "image.tiles.grass": {
+      "id": "image.tiles.grass",
+      "kind": "image",
+      "src": "/tiles/grass.png",
+      "sourcePath": "public/tiles/grass.png",
+      "mime": "image/png",
+      "bytes": 8090,
+      "hash": "sha256:ad4f5e99435181ecfe4965f616193c2fd0292edf3cb97d3e9e4c7a11168522c0",
+      "tags": [],
+      "aliases": [
+        "src:/tiles/grass.png",
+        "resource:grass"
+      ],
+      "image": {
+        "width": 48,
+        "height": 272
+      }
+    },
+    "image.tiles.outdoors": {
+      "id": "image.tiles.outdoors",
+      "kind": "image",
+      "src": "/tiles/outdoors.png",
+      "sourcePath": "public/tiles/outdoors.png",
+      "mime": "image/png",
+      "bytes": 4639,
+      "hash": "sha256:5b466b070e664eef932a6130f0f37105678c65e987c55f3a7b0ba25072517550",
+      "tags": [],
+      "aliases": [
+        "src:/tiles/outdoors.png",
+        "resource:outdoors"
+      ],
+      "image": {
+        "width": 128,
+        "height": 128
+      }
+    },
+    "image.tiles.pixel-art-house": {
+      "id": "image.tiles.pixel-art-house",
+      "kind": "image",
+      "src": "/tiles/pixel-art-house.png",
+      "sourcePath": "public/tiles/pixel-art-house.png",
+      "mime": "image/png",
+      "bytes": 3785,
+      "hash": "sha256:32b8a154a316699a9f1df1cc5fc52d9e9c60e1fcddd24409d07bf65852b0be52",
+      "tags": [],
+      "aliases": [
+        "src:/tiles/pixel-art-house.png"
+      ],
+      "image": {
+        "width": 128,
+        "height": 128
+      }
+    },
+    "image.tiles.plains": {
+      "id": "image.tiles.plains",
+      "kind": "image",
+      "src": "/tiles/plains.png",
+      "sourcePath": "public/tiles/plains.png",
+      "mime": "image/png",
+      "bytes": 14752,
+      "hash": "sha256:18e2c1883eb44e8de4b1581422c18a1cb48ca68329d21fc0e38562d3ab5033d6",
+      "tags": [],
+      "aliases": [
+        "src:/tiles/plains.png",
+        "resource:plains"
+      ],
+      "image": {
+        "width": 96,
+        "height": 192
+      }
+    },
+    "image.tiles.sand_water": {
+      "id": "image.tiles.sand_water",
+      "kind": "image",
+      "src": "/tiles/sand_water.png",
+      "sourcePath": "public/tiles/sand_water.png",
+      "mime": "image/png",
+      "bytes": 2655,
+      "hash": "sha256:dcd2f868be5556777aada33b3a61809871d063dd756e923407d1797336c6cf7c",
+      "tags": [],
+      "aliases": [
+        "src:/tiles/sand_water.png",
+        "resource:sand_water"
+      ],
+      "image": {
+        "width": 145,
+        "height": 65
+      }
+    },
+    "image.tiles.water": {
+      "id": "image.tiles.water",
+      "kind": "image",
+      "src": "/tiles/water.png",
+      "sourcePath": "public/tiles/water.png",
+      "mime": "image/png",
+      "bytes": 788,
+      "hash": "sha256:93cf7ae03ad6258fc4e7dd4f75f4d6199ad36846c08bd659f07cfdcc79a26feb",
+      "tags": [],
+      "aliases": [
+        "src:/tiles/water.png",
+        "resource:water"
+      ],
+      "image": {
+        "width": 48,
+        "height": 48
+      }
+    },
+    "image.tiles.waterfall": {
+      "id": "image.tiles.waterfall",
+      "kind": "image",
+      "src": "/tiles/waterfall.png",
+      "sourcePath": "public/tiles/waterfall.png",
+      "mime": "image/png",
+      "bytes": 353,
+      "hash": "sha256:b575dd5229ddfba5c439b0ce9cd455d08b7ef0445b2c851e0273c15c0b68b8ea",
+      "tags": [],
+      "aliases": [
+        "src:/tiles/waterfall.png",
+        "resource:waterfall"
+      ],
+      "image": {
+        "width": 16,
+        "height": 48
+      }
+    },
+    "tileset.dark-cave-interior": {
+      "id": "tileset.dark-cave-interior",
+      "kind": "tileset",
+      "src": "/tiles/generated/dark-cave-interior.png",
+      "sourcePath": "public/tiles/generated/dark-cave-interior.png",
+      "mime": "image/png",
+      "bytes": 3166,
+      "hash": "sha256:e8588c82f7a912fa7231b8ace92c7f3c271611b4ea56ebf236a54695ae87e30f",
+      "tags": [],
+      "aliases": [
+        "tileset:dark-cave-interior"
+      ],
+      "tileset": {
+        "source": "dark-cave-interior",
+        "width": 48,
+        "height": 272,
+        "tileWidth": 16,
+        "tileHeight": 16,
+        "columns": 3,
+        "rows": 17,
+        "tileCount": 51,
+        "margin": 0,
+        "spacing": 0
+      }
+    },
+    "tileset.dark-rock": {
+      "id": "tileset.dark-rock",
+      "kind": "tileset",
+      "src": "/tiles/generated/dark-rock.png",
+      "sourcePath": "public/tiles/generated/dark-rock.png",
+      "mime": "image/png",
+      "bytes": 3512,
+      "hash": "sha256:dd89f5b7a45f7aac138a0c4d2e602df63582bc562824767029f248ca7e6f38d0",
+      "tags": [],
+      "aliases": [
+        "tileset:dark-rock"
+      ],
+      "tileset": {
+        "source": "dark-rock",
+        "width": 48,
+        "height": 272,
+        "tileWidth": 16,
+        "tileHeight": 16,
+        "columns": 3,
+        "rows": 17,
+        "tileCount": 51,
+        "margin": 0,
+        "spacing": 0
+      }
+    },
+    "tileset.dirt_path": {
+      "id": "tileset.dirt_path",
+      "kind": "tileset",
+      "src": "/tiles/dirt_path.png",
+      "sourcePath": "public/tiles/dirt_path.png",
+      "mime": "image/png",
+      "bytes": 916,
+      "hash": "sha256:90e314117ef74c47b359ceeedace8ec9772480eb4ac288f3437706b079b4db55",
+      "tags": [],
+      "aliases": [
+        "tileset:dirt_path"
+      ],
+      "tileset": {
+        "source": "dirt_path",
+        "width": 48,
+        "height": 48,
+        "tileWidth": 16,
+        "tileHeight": 16,
+        "columns": 3,
+        "rows": 3,
+        "tileCount": 9,
+        "margin": 0,
+        "spacing": 0
+      }
+    },
+    "tileset.forest-grass": {
+      "id": "tileset.forest-grass",
+      "kind": "tileset",
+      "src": "/tiles/generated/forest-grass.png",
+      "sourcePath": "public/tiles/generated/forest-grass.png",
+      "mime": "image/png",
+      "bytes": 9324,
+      "hash": "sha256:657f372f818cd457e6364155d998741aa3f9dc65b1f32fa60aeced7fa68d2f2c",
+      "tags": [],
+      "aliases": [
+        "tileset:forest-grass"
+      ],
+      "tileset": {
+        "source": "forest-grass",
+        "width": 48,
+        "height": 272,
+        "tileWidth": 16,
+        "tileHeight": 16,
+        "columns": 3,
+        "rows": 17,
+        "tileCount": 51,
+        "margin": 0,
+        "spacing": 0
+      }
+    },
+    "tileset.grass": {
+      "id": "tileset.grass",
+      "kind": "tileset",
+      "src": "/tiles/grass.png",
+      "sourcePath": "public/tiles/grass.png",
+      "mime": "image/png",
+      "bytes": 8090,
+      "hash": "sha256:ad4f5e99435181ecfe4965f616193c2fd0292edf3cb97d3e9e4c7a11168522c0",
+      "tags": [],
+      "aliases": [
+        "tileset:grass"
+      ],
+      "tileset": {
+        "source": "grass",
+        "width": 48,
+        "height": 272,
+        "tileWidth": 16,
+        "tileHeight": 16,
+        "columns": 3,
+        "rows": 17,
+        "tileCount": 51,
+        "margin": 0,
+        "spacing": 0
+      }
+    },
+    "tileset.green-grass": {
+      "id": "tileset.green-grass",
+      "kind": "tileset",
+      "src": "/tiles/generated/green-grass.png",
+      "sourcePath": "public/tiles/generated/green-grass.png",
+      "mime": "image/png",
+      "bytes": 6475,
+      "hash": "sha256:f8532185c4db38829168e3609ebefd5e6afde187eba07adf389c0df79c7f26ec",
+      "tags": [],
+      "aliases": [
+        "tileset:green-grass"
+      ],
+      "tileset": {
+        "source": "green-grass",
+        "width": 48,
+        "height": 272,
+        "tileWidth": 16,
+        "tileHeight": 16,
+        "columns": 3,
+        "rows": 17,
+        "tileCount": 51,
+        "margin": 0,
+        "spacing": 0
+      }
+    },
+    "tileset.house": {
+      "id": "tileset.house",
+      "kind": "tileset",
+      "src": "/sprites/house.png",
+      "sourcePath": "public/sprites/house.png",
+      "mime": "image/png",
+      "bytes": 3785,
+      "hash": "sha256:32b8a154a316699a9f1df1cc5fc52d9e9c60e1fcddd24409d07bf65852b0be52",
+      "tags": [],
+      "aliases": [
+        "tileset:house"
+      ],
+      "tileset": {
+        "source": "house",
+        "width": 128,
+        "height": 128,
+        "tileWidth": 16,
+        "tileHeight": 16,
+        "columns": 8,
+        "rows": 8,
+        "tileCount": 64,
+        "margin": 0,
+        "spacing": 0
+      }
+    },
+    "tileset.moss": {
+      "id": "tileset.moss",
+      "kind": "tileset",
+      "src": "/tiles/generated/moss.png",
+      "sourcePath": "public/tiles/generated/moss.png",
+      "mime": "image/png",
+      "bytes": 6319,
+      "hash": "sha256:c6dbf896a8848009e686faab243caeb615fb785662fb830165d2d8b5d98f622c",
+      "tags": [],
+      "aliases": [
+        "tileset:moss"
+      ],
+      "tileset": {
+        "source": "moss",
+        "width": 48,
+        "height": 272,
+        "tileWidth": 16,
+        "tileHeight": 16,
+        "columns": 3,
+        "rows": 17,
+        "tileCount": 51,
+        "margin": 0,
+        "spacing": 0
+      }
+    },
+    "tileset.outdoors": {
+      "id": "tileset.outdoors",
+      "kind": "tileset",
+      "src": "/tiles/outdoors.png",
+      "sourcePath": "public/tiles/outdoors.png",
+      "mime": "image/png",
+      "bytes": 4639,
+      "hash": "sha256:5b466b070e664eef932a6130f0f37105678c65e987c55f3a7b0ba25072517550",
+      "tags": [],
+      "aliases": [
+        "tileset:outdoors"
+      ],
+      "tileset": {
+        "source": "outdoors",
+        "width": 128,
+        "height": 128,
+        "tileWidth": 16,
+        "tileHeight": 16,
+        "columns": 8,
+        "rows": 8,
+        "tileCount": 64,
+        "margin": 0,
+        "spacing": 0
+      }
+    },
+    "tileset.plains": {
+      "id": "tileset.plains",
+      "kind": "tileset",
+      "src": "/tiles/plains.png",
+      "sourcePath": "public/tiles/plains.png",
+      "mime": "image/png",
+      "bytes": 14752,
+      "hash": "sha256:18e2c1883eb44e8de4b1581422c18a1cb48ca68329d21fc0e38562d3ab5033d6",
+      "tags": [],
+      "aliases": [
+        "tileset:plains"
+      ],
+      "tileset": {
+        "source": "plains",
+        "width": 96,
+        "height": 192,
+        "tileWidth": 16,
+        "tileHeight": 16,
+        "columns": 6,
+        "rows": 12,
+        "tileCount": 72,
+        "margin": 0,
+        "spacing": 0
+      }
+    },
+    "tileset.sand_water": {
+      "id": "tileset.sand_water",
+      "kind": "tileset",
+      "src": "/tiles/sand_water.png",
+      "sourcePath": "public/tiles/sand_water.png",
+      "mime": "image/png",
+      "bytes": 2655,
+      "hash": "sha256:dcd2f868be5556777aada33b3a61809871d063dd756e923407d1797336c6cf7c",
+      "tags": [],
+      "aliases": [
+        "tileset:sand_water"
+      ],
+      "tileset": {
+        "source": "sand_water",
+        "width": 145,
+        "height": 65,
+        "tileWidth": 16,
+        "tileHeight": 16,
+        "columns": 9,
+        "rows": 4,
+        "tileCount": 36,
+        "margin": 0,
+        "spacing": 0
+      }
+    },
+    "tileset.terrain": {
+      "id": "tileset.terrain",
+      "kind": "tileset",
+      "src": "/tiles/generated/terrain.png",
+      "sourcePath": "public/tiles/generated/terrain.png",
+      "mime": "image/png",
+      "bytes": 9324,
+      "hash": "sha256:657f372f818cd457e6364155d998741aa3f9dc65b1f32fa60aeced7fa68d2f2c",
+      "tags": [],
+      "aliases": [
+        "tileset:terrain"
+      ],
+      "tileset": {
+        "source": "terrain",
+        "width": 48,
+        "height": 272,
+        "tileWidth": 16,
+        "tileHeight": 16,
+        "columns": 3,
+        "rows": 17,
+        "tileCount": 51,
+        "margin": 0,
+        "spacing": 0
+      }
+    },
+    "tileset.water": {
+      "id": "tileset.water",
+      "kind": "tileset",
+      "src": "/tiles/water.png",
+      "sourcePath": "public/tiles/water.png",
+      "mime": "image/png",
+      "bytes": 788,
+      "hash": "sha256:93cf7ae03ad6258fc4e7dd4f75f4d6199ad36846c08bd659f07cfdcc79a26feb",
+      "tags": [],
+      "aliases": [
+        "tileset:water"
+      ],
+      "tileset": {
+        "source": "water",
+        "width": 48,
+        "height": 48,
+        "tileWidth": 16,
+        "tileHeight": 16,
+        "columns": 3,
+        "rows": 3,
+        "tileCount": 9,
+        "margin": 0,
+        "spacing": 0
+      }
+    },
+    "tileset.waterfall": {
+      "id": "tileset.waterfall",
+      "kind": "tileset",
+      "src": "/tiles/waterfall.png",
+      "sourcePath": "public/tiles/waterfall.png",
+      "mime": "image/png",
+      "bytes": 353,
+      "hash": "sha256:b575dd5229ddfba5c439b0ce9cd455d08b7ef0445b2c851e0273c15c0b68b8ea",
+      "tags": [],
+      "aliases": [
+        "tileset:waterfall"
+      ],
+      "tileset": {
+        "source": "waterfall",
+        "width": 16,
+        "height": 48,
+        "tileWidth": 16,
+        "tileHeight": 16,
+        "columns": 1,
+        "rows": 3,
+        "tileCount": 3,
+        "margin": 0,
+        "spacing": 0
+      }
+    }
+  }
+}

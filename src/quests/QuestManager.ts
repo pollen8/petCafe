@@ -2,8 +2,13 @@ import { playSoundById } from "../audio";
 import { events } from "../Events";
 import { GameObject } from "../GameObject";
 import type { Inventory } from "../objects/Inventory/Inventory";
-import { getItemDef, getNpcDef, itemImagePath } from "../gameData";
-import { resoures, type ResourceState } from "../Resources";
+import {
+  getImageResourceForArt,
+  getImageResourceForResourceKey,
+  recordAssetFailure,
+  type ResourceState,
+} from "../assets/runtime";
+import { getItemDef, getNpcDef } from "../gameData";
 import { Vector2 } from "../Vector2";
 import type { SavedQuestState } from "../save/types";
 import {
@@ -176,25 +181,16 @@ export class QuestManager extends GameObject {
       return null;
     }
     if (item.resourceKey) {
-      const existing = resoures.images[item.resourceKey];
-      if (!existing) {
-        console.warn(`Quest reward resource not found: ${item.resourceKey}`);
-        return null;
-      }
-      return existing;
+      return getImageResourceForResourceKey(item.resourceKey, 16, 16);
     }
     if (item.art) {
-      const image = new Image();
-      const state: ResourceState = { image, isLoaded: false };
-      image.onload = () => {
-        state.isLoaded = true;
-      };
-      image.onerror = () => {
-        console.warn(`Quest reward art failed to load: ${itemImagePath(item)}`);
-      };
-      image.src = itemImagePath(item);
-      return state;
+      return getImageResourceForArt(item.art, 16, 16);
     }
+    recordAssetFailure({
+      key: `quest-reward:${reward.itemId}`,
+      label: `quest-reward:${reward.itemId}`,
+      error: "reward item has no art or resource key",
+    });
     return null;
   }
 

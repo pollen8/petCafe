@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 1,
+  "assets": {
+    "image.sprites.hero-sheet": {
+      "tags": ["character", "hero", "spritesheet"],
+      "image": {
+        "grid": {
+          "frameWidth": 32,
+          "frameHeight": 32,
+          "columns": 3,
+          "rows": 8
+        },
+        "pivot": { "x": 0.5, "y": 0.5 },
+        "events": [
+          { "name": "footstep", "frame": 1 }
+        ]
+      }
+    },
+    "image.sprites.knight-sheet-1": {
+      "tags": ["character", "npc", "spritesheet"],
+      "image": {
+        "grid": {
+          "frameWidth": 32,
+          "frameHeight": 32,
+          "columns": 2,
+          "rows": 1
+        },
+        "pivot": { "x": 0.5, "y": 0.5 }
+      }
+    },
+    "image.sprites.bunny": {
+      "tags": ["character", "npc", "spritesheet"],
+      "image": {
+        "grid": {
+          "frameWidth": 32,
+          "frameHeight": 32,
+          "columns": 8,
+          "rows": 1
+        },
+        "pivot": { "x": 0.5, "y": 0.5 }
+      }
+    },
+    "image.sprites.bobin": {
+      "tags": ["character", "npc", "spritesheet"],
+      "image": {
+        "grid": {
+          "frameWidth": 64,
+          "frameHeight": 64,
+          "columns": 8,
+          "rows": 1
+        },
+        "pivot": { "x": 0.5, "y": 0.5 }
+      }
+    },
+    "audio.quest-accepted": {
+      "tags": ["ui", "quest", "sfx"],
+      "audio": {
+        "loop": false
+      }
+    },
+    "audio.quest-completed": {
+      "tags": ["ui", "quest", "sfx"],
+      "audio": {
+        "loop": false
+      }
+    },
+    "audio.item-pickup": {
+      "tags": ["item", "sfx"],
+      "audio": {
+        "loop": false
+      }
+    }
+  }
+}

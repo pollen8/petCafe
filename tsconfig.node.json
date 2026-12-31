@@ -28,6 +28,8 @@
     "projectDataLoader.ts",
     "mapEditorPlugin.ts",
     "designerPlugin.ts",
-    "questsPlugin.ts"
+    "questsPlugin.ts",
+    "assetManifest.ts",
+    "assetManifestPlugin.ts"
   ]
 }

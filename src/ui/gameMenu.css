@@ -181,6 +181,14 @@
   animation: game-loading-spin 0.8s linear infinite;
 }
 
+.game-loading-content {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  flex: 1;
+  min-width: 0;
+}
+
 .game-loading-text {
   display: flex;
   flex-direction: column;
@@ -206,4 +214,45 @@
   .game-loading-spinner {
     animation: none;
   }
+}
+
+.game-loading-progress {
+  width: 100%;
+  height: 6px;
+  overflow: hidden;
+  border: 1px solid #4a5467;
+  border-radius: 3px;
+  background: #161920;
+}
+
+.game-loading-progress-bar {
+  height: 100%;
+  background: #f0a04b;
+  transition: width 0.12s linear;
+}
+
+.game-asset-warning {
+  position: fixed;
+  left: 50%;
+  bottom: 10px;
+  z-index: 300;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: min(560px, calc(100vw - 24px));
+  padding: 8px 11px;
+  transform: translateX(-50%);
+  border: 1px solid #d76a5a;
+  border-radius: 6px;
+  background: rgba(38, 18, 18, 0.94);
+  color: #ffe3dc;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.game-asset-warning strong {
+  color: #ffb9ad;
+  font-size: 12px;
 }

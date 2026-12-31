@@ -1,4 +1,9 @@
 import { SCHEMA_VERSION } from "../gameData/types.ts";
+import type { AssetManifest } from "../assets/types.ts";
+import {
+  buildManifestLookup,
+  type ManifestLookup,
+} from "./assetManifestValidator.ts";
 
 export type ValidationSeverity = "error" | "warning";
 
@@ -16,6 +21,7 @@ export type AssetInventory = {
   publicFiles?: ReadonlySet<string>;
   resourceKeys?: ReadonlySet<string>;
   resourcePaths?: Readonly<Record<string, string>>;
+  manifest?: AssetManifest;
 };
 
 export type TilesetDefLike = {
@@ -60,6 +66,19 @@ type IssueContext = {
 type RecordValue = Record<string, unknown>;
 
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+
+const manifestLookupCache = new WeakMap<AssetManifest, ManifestLookup>();
+
+function getManifestLookup(manifest: AssetManifest | undefined): ManifestLookup | undefined {
+  if (!manifest) return undefined;
+  let lookup = manifestLookupCache.get(manifest);
+  if (!lookup) {
+    lookup = buildManifestLookup(manifest);
+    manifestLookupCache.set(manifest, lookup);
+  }
+  return lookup;
+}
+
 const OBJECT_TYPES = new Set([
   "Hero",
   "Exit",
@@ -256,6 +275,36 @@ function checkArtRef(
     error(ctx, "invalid-field", `${label}: art must be text`, location);
     return undefined;
   }
+  const manifest = assets?.manifest;
+  if (manifest) {
+    const lookup = getManifestLookup(manifest);
+    const asset =
+      lookup?.byImageArt.get(art) ??
+      lookup?.bySrc
+        .get(`/art/${art}.png`)
+        ?.find((entry) => entry.kind === "image");
+    if (!asset) {
+      const pendingExtra =
+        assets?.artNames?.has(art) &&
+        assets?.publicFiles?.has(`/art/${art}.png`);
+      if (!pendingExtra) {
+        error(
+          ctx,
+          "missing-art",
+          `${label}: art "${art}" was not found in the asset manifest`,
+          location
+        );
+      }
+    } else if (asset.kind !== "image") {
+      error(
+        ctx,
+        "invalid-art",
+        `${label}: art "${art}" resolves to a ${asset.kind} asset, not an image`,
+        location
+      );
+    }
+    return art;
+  }
   if (assets?.artNames) {
     if (!assets.artNames.has(art)) {
       error(ctx, "missing-art", `${label}: art "${art}" was not found in public/art`, location);
@@ -281,6 +330,35 @@ function checkResourceRef(
   if (typeof resourceKey !== "string") {
     error(ctx, "invalid-field", `${label}: resourceKey must be text`, location);
     return undefined;
+  }
+  const manifest = assets?.manifest;
+  if (manifest) {
+    const lookup = getManifestLookup(manifest);
+    let asset = lookup?.byResourceKey.get(resourceKey);
+    if (!asset) {
+      const path = assets?.resourcePaths?.[resourceKey];
+      if (path) {
+        asset = lookup?.bySrc
+          .get(path)
+          ?.find((entry) => entry.kind === "image");
+      }
+    }
+    if (!asset) {
+      error(
+        ctx,
+        "missing-resource",
+        `${label}: resource key "${resourceKey}" was not found in the asset manifest`,
+        location
+      );
+    } else if (asset.kind !== "image") {
+      error(
+        ctx,
+        "missing-resource",
+        `${label}: resource key "${resourceKey}" resolves to a ${asset.kind} asset, not an image`,
+        location
+      );
+    }
+    return resourceKey;
   }
   if (assets?.resourceKeys && !assets.resourceKeys.has(resourceKey)) {
     error(
@@ -316,6 +394,31 @@ function checkAudioFile(
   }
   if (!src.startsWith("/")) {
     error(ctx, "missing-audio", `${label}: audio source "${src}" must start with /`, location);
+    return;
+  }
+  const manifest = assets?.manifest;
+  if (manifest) {
+    const lookup = getManifestLookup(manifest);
+    const asset =
+      lookup?.byAlias.get(`audio.src:${src}`) ??
+      lookup?.bySrc
+        .get(src)
+        ?.find((entry) => entry.kind === "audio");
+    if (!asset) {
+      error(
+        ctx,
+        "missing-audio",
+        `${label}: audio file "${src}" was not found in the asset manifest`,
+        location
+      );
+    } else if (asset.kind !== "audio") {
+      error(
+        ctx,
+        "missing-audio",
+        `${label}: audio file "${src}" resolves to a ${asset.kind} asset, not audio`,
+        location
+      );
+    }
     return;
   }
   if (assets?.audioPaths && !assets.audioPaths.has(src)) {
@@ -515,6 +618,7 @@ function checkAnimationDatabase(
   doc: unknown,
   ctx: IssueContext,
   registry: RegistryContext,
+  assets: AssetInventory | undefined,
   file: string
 ): void {
   const entries = readNamedList(doc, "animations", "Animation database", file, ctx);
@@ -535,6 +639,30 @@ function checkAnimationDatabase(
         path: `${path}.frames`,
       });
       return;
+    }
+    let frameLimit: number | undefined;
+    if (animation.image !== undefined) {
+      if (typeof animation.image !== "string" || !animation.image.trim()) {
+        error(ctx, "invalid-animation", `${path}.image: must be an image asset ID`, {
+          file,
+          path: `${path}.image`,
+        });
+      } else if (assets?.manifest) {
+        const lookup = getManifestLookup(assets.manifest);
+        const asset =
+          lookup?.byId.get(animation.image) ??
+          lookup?.byAlias.get(animation.image);
+        if (!asset || asset.kind !== "image") {
+          error(
+            ctx,
+            "bad-animation-ref",
+            `${path}.image: image asset "${animation.image}" was not found in the asset manifest`,
+            { file, path: `${path}.image` }
+          );
+        } else if (asset.image.grid) {
+          frameLimit = asset.image.grid.columns * asset.image.grid.rows;
+        }
+      }
     }
     let lastTime = -Infinity;
     animation.frames.forEach((frame, frameIndex) => {
@@ -559,10 +687,26 @@ function checkAnimationDatabase(
         });
       }
       if (typeof frame.time === "number") lastTime = frame.time;
-      checkFiniteNumber(frame.frame, `${framePath}.frame`, ctx, { integer: true, min: 0 }, {
-        file,
-        path: `${framePath}.frame`,
-      });
+      const frameOk = checkFiniteNumber(
+        frame.frame,
+        `${framePath}.frame`,
+        ctx,
+        { integer: true, min: 0 },
+        { file, path: `${framePath}.frame` }
+      );
+      if (
+        frameOk &&
+        frameLimit !== undefined &&
+        typeof frame.frame === "number" &&
+        frame.frame >= frameLimit
+      ) {
+        error(
+          ctx,
+          "invalid-animation",
+          `${framePath}.frame: frame ${frame.frame} is outside the image grid (${frameLimit} frames)`,
+          { file, path: `${framePath}.frame` }
+        );
+      }
     });
   });
 }
@@ -582,6 +726,28 @@ function checkAudioDatabase(
     registerId(id, "audio", seenIds, ctx, { file, path: `${path}.id` });
     if (id) registry.audio.set(id, sound);
     checkText(sound.name, `${path}.name`, ctx, true, { file, path: `${path}.name` });
+    if (id && assets?.manifest) {
+      const lookup = getManifestLookup(assets.manifest);
+      const asset =
+        lookup?.byId.get(id) ??
+        lookup?.byAudioId.get(id) ??
+        lookup?.byAlias.get(`audio.id:${id}`);
+      if (!asset || asset.kind !== "audio") {
+        error(
+          ctx,
+          "missing-audio",
+          `${path}.id: audio asset "${id}" was not found in the asset manifest`,
+          { file, path: `${path}.id` }
+        );
+      } else if (typeof sound.src === "string" && asset.src !== sound.src) {
+        error(
+          ctx,
+          "bad-audio-ref",
+          `${path}.id: audio asset "${id}" points to "${asset.src}", not "${sound.src}"`,
+          { file, path: `${path}.src` }
+        );
+      }
+    }
     checkAudioFile(sound.src, `${path}.src`, ctx, assets, {
       file,
       path: `${path}.src`,
@@ -1093,6 +1259,36 @@ function checkMapFile(
           }
         }
       }
+      if (options.assets?.manifest && typeof source === "string") {
+        const lookup = getManifestLookup(options.assets.manifest);
+        const tsAsset = lookup?.byTilesetSource.get(source);
+        if (!tsAsset || tsAsset.kind !== "tileset") {
+          error(
+            ctx,
+            "missing-tileset",
+            `Map ${file}: tileset source "${source}" was not found in the asset manifest`,
+            { file, path: `${path}.source` }
+          );
+        } else {
+          const meta = tsAsset.tileset;
+          const checks: Array<[string, unknown, unknown]> = [
+            ["tilewidth", tileset.tilewidth, meta.tileWidth],
+            ["tileheight", tileset.tileheight, meta.tileHeight],
+            ["columns", tileset.columns, meta.columns],
+            ["tilecount", tileset.tilecount, meta.tileCount],
+          ];
+          for (const [key, actual, expected] of checks) {
+            if (actual !== expected) {
+              error(
+                ctx,
+                "invalid-tileset",
+                `Map ${file}: ${path}.${key} (${String(actual)}) does not match asset manifest tileset "${source}" (${String(expected)})`,
+                { file, path: `${path}.${key}` }
+              );
+            }
+          }
+        }
+      }
       validTilesets.push(tileset);
     });
   }
@@ -1364,6 +1560,7 @@ function buildRegistry(
     input.animations,
     ctx,
     registry,
+    assets,
     dataFiles.animations ?? "src/gameData/animations.json"
   );
 
@@ -1521,9 +1718,12 @@ export function validateProject(data: ProjectDataInput): ValidationIssue[] {
 }
 
 /** Runtime registry/quest validation (maps are loaded lazily at runtime). */
-export function validateRuntimeRegistries(data: GameDataInput): ValidationIssue[] {
+export function validateRuntimeRegistries(
+  data: GameDataInput,
+  assets?: AssetInventory
+): ValidationIssue[] {
   const ctx: IssueContext = { issues: [] };
-  validateWithOptions({ ...data, maps: [] }, ctx, {
+  validateWithOptions({ ...data, maps: [], assets }, ctx, {
     mapsProvided: false,
     skipMapCollection: true,
   });
@@ -1539,13 +1739,15 @@ export function validateRuntimeRegistries(data: GameDataInput): ValidationIssue[
 export function validateRuntimeMap(
   map: unknown,
   file: string,
-  data: GameDataInput
+  data: GameDataInput,
+  assets?: AssetInventory
 ): ValidationIssue[] {
   const ctx: IssueContext = { issues: [] };
   validateWithOptions(
     {
       ...data,
       maps: [{ file, map }],
+      assets,
     },
     ctx,
     {

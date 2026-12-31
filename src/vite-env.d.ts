@@ -29,3 +29,9 @@ declare module "virtual:active-game" {
     () => Promise<{ map?: Map }>
   >;
 }
+
+declare module "virtual:asset-manifest" {
+  import type { AssetManifest } from "./assets/types";
+
+  export const ASSET_MANIFEST: AssetManifest;
+}

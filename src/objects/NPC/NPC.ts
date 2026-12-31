@@ -7,8 +7,14 @@ import {
   getNpcDef,
   type NpcDef,
 } from "../../gameData";
+import {
+  getImageAssetByArt,
+  getImageAssetByResourceKey,
+  getImageResourceForArt,
+  getImageResourceForResourceKey,
+  type ResourceState,
+} from "../../assets/runtime";
 import type { AnimationConfig } from "../Hero/heroAnimations";
-import { resoures, type ResourceState } from "../../Resources";
 import { Sprite } from "../../Sprite";
 import { Vector2 } from "../../Vector2";
 
@@ -16,6 +22,7 @@ type NpcVariant = {
   resource: string;
   frameSize: Vector2;
   hFrames: number;
+  vFrames?: number;
   /** Body offset from the anchor cell top-left */
   offset: Vector2;
   /** Shadow offset relative to the body sprite */
@@ -64,19 +71,6 @@ type CustomNpcConfig = {
   width?: number;
   height?: number;
 };
-
-function customArtResource(art: string): ResourceState {
-  const image = new Image();
-  const resource: ResourceState = { image, isLoaded: false };
-  image.onload = () => {
-    resource.isLoaded = true;
-  };
-  image.onerror = () => {
-    console.warn(`Custom NPC image failed to load: /art/${art}.png`);
-  };
-  image.src = `/art/${encodeURIComponent(art)}.png`;
-  return resource;
-}
 
 function animationFromId(id: string | undefined): AnimationConfig | undefined {
   const def = getAnimationDef(id);
@@ -149,21 +143,41 @@ export class NPC extends GameObject {
       this.variant = VARIANTS[variant] ? variant : "knight";
       this.config = VARIANTS[this.variant];
     }
+    const assetGrid = this.art
+      ? getImageAssetByArt(this.art)?.image.grid
+      : getImageAssetByResourceKey(this.config.resource)?.image.grid;
+    if (assetGrid) {
+      this.config = {
+        ...this.config,
+        frameSize: new Vector2(assetGrid.frameWidth, assetGrid.frameHeight),
+        hFrames: assetGrid.columns,
+        vFrames: assetGrid.rows,
+      };
+    }
     const config = this.config;
     this.animationConfig = animationFromId(npcDef?.animationId);
 
     const shadow = new Sprite({
-      resource: resoures.images.shadow,
+      resource: getImageResourceForResourceKey("shadow", 32, 32),
       frameSize: new Vector2(32, 32),
       position: config.shadowOffset.duplicate(),
     });
 
-    const resource = this.art
-      ? customArtResource(this.art)
-      : resoures.images[config.resource];
+    const resource: ResourceState = this.art
+      ? getImageResourceForArt(
+          this.art,
+          config.frameSize.x,
+          config.frameSize.y
+        )
+      : getImageResourceForResourceKey(
+          config.resource,
+          config.frameSize.x,
+          config.frameSize.y
+        );
     const body = new Sprite({
       frameSize: config.frameSize,
       hFrames: config.hFrames,
+      vFrames: config.vFrames ?? 1,
       resource,
       position: config.offset.duplicate(),
       animations:

@@ -1,7 +1,12 @@
 import { events } from "../../Events";
 import { GameObject } from "../../GameObject";
+import {
+  getImageResourceForArt,
+  getImageResourceForResourceKey,
+  recordAssetFailure,
+  type ResourceState,
+} from "../../assets/runtime";
 import { findItemByAlias, getItemDef } from "../../gameData";
-import { resoures, type ResourceState } from "../../Resources";
 import { Sprite } from "../../Sprite";
 import { Vector2 } from "../../Vector2";
 
@@ -37,24 +42,15 @@ export class Pickup extends GameObject {
 
     let resource: ResourceState | undefined;
     if (artName) {
-      const image = new Image();
-      const state: ResourceState = { image, isLoaded: false };
-      image.onload = () => {
-        state.isLoaded = true;
-      };
-      image.onerror = () => {
-        console.warn(`Pickup art failed to load: /art/${artName}.png`);
-      };
-      image.src = `/art/${encodeURIComponent(artName)}.png`;
-      resource = state;
+      resource = getImageResourceForArt(artName, width, height);
     } else if (resourceKey) {
-      resource = resoures.images[resourceKey];
-      if (!resource) {
-        console.warn(`Pickup resource not found: ${resourceKey}`);
-        return;
-      }
+      resource = getImageResourceForResourceKey(resourceKey, width, height);
     } else {
-      console.warn(`Pickup item definition not found: ${itemId}`);
+      recordAssetFailure({
+        key: `pickup:${itemId}`,
+        label: `pickup:${itemId}`,
+        error: "pickup item has no art or resource key",
+      });
       return;
     }
 

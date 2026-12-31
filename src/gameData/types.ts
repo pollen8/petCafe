@@ -52,6 +52,8 @@ export type AnimationDef = {
   id: string;
   name: string;
   duration: number;
+  /** Optional stable image asset ID describing the sprite sheet/frame grid. */
+  image?: string;
   frames: AnimationFrameDef[];
 };
 

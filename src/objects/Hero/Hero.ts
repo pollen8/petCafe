@@ -4,7 +4,10 @@ import { FrameIndexPattern } from "../../FrameIndexPattern";
 import { GameObject } from "../../GameObject";
 import { gridCells, isSpaceFee } from "../../helpers/grid";
 import { moveTowards } from "../../helpers/moveTowards";
-import { resoures } from "../../Resources";
+import {
+  getImageAssetByResourceKey,
+  getImageResourceForResourceKey,
+} from "../../assets/runtime";
 import { Sprite } from "../../Sprite";
 import { Vector2 } from "../../Vector2";
 import type { Main } from "../Main/Main";
@@ -34,8 +37,14 @@ export class Hero extends GameObject {
     this.heroFacing = "down";
     this.destinationPosition = this.position.duplicate();
 
+    const heroGrid = getImageAssetByResourceKey("hero")?.image.grid;
+    const frameWidth = heroGrid?.frameWidth ?? 32;
+    const frameHeight = heroGrid?.frameHeight ?? 32;
+    const hFrames = heroGrid?.columns ?? 3;
+    const vFrames = heroGrid?.rows ?? 8;
+
     const shadow = new Sprite({
-      resource: resoures.images.shadow,
+      resource: getImageResourceForResourceKey("shadow", 32, 32),
       frameSize: new Vector2(32, 32),
       position: new Vector2(-8, -20),
     });
@@ -43,10 +52,10 @@ export class Hero extends GameObject {
     this.addChild(shadow);
 
     this.body = new Sprite({
-      resource: resoures.images.hero,
-      frameSize: new Vector2(32, 32),
-      hFrames: 3,
-      vFrames: 8,
+      resource: getImageResourceForResourceKey("hero", frameWidth, frameHeight),
+      frameSize: new Vector2(frameWidth, frameHeight),
+      hFrames,
+      vFrames,
       frame: 1,
       position: new Vector2(-8, -20),
       animations: new Animations({

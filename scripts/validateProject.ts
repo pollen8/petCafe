@@ -3,9 +3,21 @@ import {
   validateAllProjects,
 } from "../projectDataLoader.ts";
 
-const { games, library } = await validateAllProjects();
+const { manifest: assetManifest, games, library } = await validateAllProjects();
 let totalErrors = 0;
 let totalWarnings = 0;
+
+if (assetManifest.issues.length > 0) {
+  console.log("\n[asset manifest]");
+  console.log(formatErrors(assetManifest.issues));
+}
+totalErrors += assetManifest.errors.length;
+totalWarnings += assetManifest.warnings.length;
+if (assetManifest.errors.length === 0) {
+  console.log(
+    `Asset manifest passed with 0 errors and ${assetManifest.warnings.length} warning(s).`
+  );
+}
 
 for (const game of games) {
   if (game.issues.length > 0) {
