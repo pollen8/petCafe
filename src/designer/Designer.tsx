@@ -346,6 +346,56 @@ function applyLine(
   return next;
 }
 
+function snapLineEndpoint(
+  startX: number,
+  startY: number,
+  endX: number,
+  endY: number,
+  width: number,
+  height: number
+): { x: number; y: number } {
+  const dx = endX - startX;
+  const dy = endY - startY;
+  if (dx === 0 && dy === 0) return { x: endX, y: endY };
+  const step = (20 * Math.PI) / 180;
+  const rawAngle = Math.atan2(dy, dx);
+  const snappedSteps =
+    Math.sign(rawAngle) *
+    Math.round(Math.abs(rawAngle) / step);
+  const angle = snappedSteps * step;
+  const length = Math.hypot(dx, dy);
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  let clampedLength = length;
+  if (cos > 1e-9) {
+    clampedLength = Math.min(
+      clampedLength,
+      (width - 1 - startX) / cos
+    );
+  } else if (cos < -1e-9) {
+    clampedLength = Math.min(clampedLength, startX / -cos);
+  }
+  if (sin > 1e-9) {
+    clampedLength = Math.min(
+      clampedLength,
+      (height - 1 - startY) / sin
+    );
+  } else if (sin < -1e-9) {
+    clampedLength = Math.min(clampedLength, startY / -sin);
+  }
+  clampedLength = Math.max(0, clampedLength);
+  return {
+    x: Math.max(
+      0,
+      Math.min(width - 1, Math.round(startX + cos * clampedLength))
+    ),
+    y: Math.max(
+      0,
+      Math.min(height - 1, Math.round(startY + sin * clampedLength))
+    ),
+  };
+}
+
 function applyRect(
   base: Pixels,
   width: number,
@@ -831,6 +881,8 @@ export function Designer() {
           );
         } else if (shortcutTool === "dropper") {
           setStatus("Dropper: click a pixel to pick its color");
+        } else if (shortcutTool === "line") {
+          setStatus("Line: drag to draw — hold Shift to snap to 20° angles");
         }
         return;
       }
@@ -1140,14 +1192,24 @@ export function Designer() {
     const color = stroke.erase ? null : stroke.color;
     let next: Pixels;
     if (stroke.tool === "line") {
+      const end = e.shiftKey
+        ? snapLineEndpoint(
+            stroke.startX,
+            stroke.startY,
+            cell.x,
+            cell.y,
+            width,
+            height
+          )
+        : cell;
       next = applyLine(
         stroke.base,
         width,
         height,
         stroke.startX,
         stroke.startY,
-        cell.x,
-        cell.y,
+        end.x,
+        end.y,
         color,
         stroke.size,
         stroke.style
@@ -1863,9 +1925,17 @@ export function Designer() {
                   );
                 } else if (item.id === "dropper") {
                   setStatus("Dropper: click a pixel to pick its color");
+                } else if (item.id === "line") {
+                  setStatus(
+                    "Line: drag to draw — hold Shift to snap to 20° angles"
+                  );
                 }
               }}
-              title={`${item.label} (${item.shortcut})`}
+              title={`${item.label} (${item.shortcut})${
+                item.id === "line"
+                  ? " — hold Shift to snap to 20° angles"
+                  : ""
+              }`}
             >
               <span className="designer-tool-glyph">{item.glyph}</span>
               <span className="designer-tool-label">{item.label}</span>
