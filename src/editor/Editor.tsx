@@ -2959,7 +2959,7 @@ export function Editor() {
       case "layers":
         return (
           <SidebarSection title="Layers" {...dragProps}>
-            {(Object.keys(LAYER_LABELS) as LayerName[]).map((name) => (
+            {[...PAINT_LAYERS].reverse().map((name) => (
               <div key={name} className="editor-layer-row">
                 <label>
                   <input
