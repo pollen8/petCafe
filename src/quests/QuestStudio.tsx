@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { PLACEABLES } from "../levels/catalog";
 import type { MapObject } from "../levels/types";
+import { normalizeItemName } from "../helpers/itemNames";
 import { fetchArtList, type ArtEntry } from "../designer/api";
 import { fetchMaps, type MapFileEntry } from "../editor/api";
 import { AppBrand } from "../ui/AppBrand";
@@ -41,6 +42,11 @@ const BUILTIN_REWARD_OPTIONS: RewardOption[] = PLACEABLES.filter(
 }));
 
 const QUEST_ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+
+type ResourcePickerMode =
+  | { kind: "reward" }
+  | { kind: "objective"; objectiveIndex: number }
+  | null;
 
 type LevelNpc = {
   object: MapObject;
@@ -158,7 +164,7 @@ function validateQuest(
       return `${label} / objective ${i + 1}: required count must be a positive whole number`;
     }
     if (objective.itemNames.length === 0) {
-      return `${label} / objective ${i + 1}: add at least one matching item name`;
+      return `${label} / objective ${i + 1}: choose a resource to gather`;
     }
   }
   if (quest.reward) {
@@ -194,7 +200,7 @@ function createQuest(quests: QuestDef[]): QuestDef {
       {
         id: "objective-1",
         label: "Collect item",
-        itemNames: ["item"],
+        itemNames: [],
         required: 1,
       },
     ],
@@ -213,7 +219,8 @@ export function QuestStudio() {
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
-  const [rewardPickerOpen, setRewardPickerOpen] = useState(false);
+  const [resourcePicker, setResourcePicker] =
+    useState<ResourcePickerMode>(null);
   const [resourceSearch, setResourceSearch] = useState("");
   const [designerArt, setDesignerArt] = useState<ArtEntry[]>([]);
   const [artLoading, setArtLoading] = useState(true);
@@ -430,7 +437,7 @@ export function QuestStudio() {
         {
           id,
           label: `Objective ${n}`,
-          itemNames: ["item"],
+          itemNames: [],
           required: 1,
         },
       ],
@@ -551,10 +558,36 @@ export function QuestStudio() {
     return null;
   };
   const selectedRewardOption = rewardOptionFor(selectedQuest?.reward);
+  const objectiveOptionFor = (itemNames: string[]) => {
+    if (itemNames.length === 0) return null;
+    const targets = new Set(itemNames.map(normalizeItemName));
+    return (
+      allRewardOptions.find(
+        (option) =>
+          targets.has(normalizeItemName(option.name)) ||
+          targets.has(normalizeItemName(option.id))
+      ) ?? null
+    );
+  };
+  const objectiveOptionSelected = (
+    itemNames: string[],
+    option: RewardOption
+  ) => {
+    const targets = new Set(itemNames.map(normalizeItemName));
+    return (
+      targets.has(normalizeItemName(option.name)) ||
+      targets.has(normalizeItemName(option.id))
+    );
+  };
 
   function openRewardPicker() {
     setResourceSearch("");
-    setRewardPickerOpen(true);
+    setResourcePicker({ kind: "reward" });
+  }
+
+  function openObjectivePicker(objectiveIndex: number) {
+    setResourceSearch("");
+    setResourcePicker({ kind: "objective", objectiveIndex });
   }
 
   function chooseRewardOption(option: RewardOption) {
@@ -570,7 +603,25 @@ export function QuestStudio() {
     if (option.source === "resource") next.resource = option.id;
     else next.art = option.id;
     updateSelectedQuest({ reward: next });
-    setRewardPickerOpen(false);
+    setResourcePicker(null);
+  }
+
+  function chooseObjectiveResource(
+    objectiveIndex: number,
+    option: RewardOption
+  ) {
+    const current = selectedQuest?.objectives[objectiveIndex];
+    if (current && objectiveOptionSelected(current.itemNames, option)) {
+      // Keep existing aliases when re-selecting the same resource.
+      setResourcePicker(null);
+      return;
+    }
+    const names = [option.name];
+    if (normalizeItemName(option.id) !== normalizeItemName(option.name)) {
+      names.push(option.id);
+    }
+    updateObjective(objectiveIndex, { itemNames: names });
+    setResourcePicker(null);
   }
 
   function updateReward(patch: Partial<QuestRewardDef>) {
@@ -878,24 +929,53 @@ export function QuestStudio() {
                           />
                         </label>
                       </div>
-                      <label className="quests-field">
-                        Matching item names
-                        <input
-                          value={objective.itemNames.join(", ")}
-                          placeholder="e.g. purple-gem, crystal"
-                          onChange={(e) =>
-                            updateObjective(objectiveIndex, {
-                              itemNames: e.target.value
-                                .split(",")
-                                .map((part) => part.trimStart()),
-                            })
+                      <div className="quests-field">
+                        <span>Resource to gather</span>
+                        <button
+                          type="button"
+                          className="quests-resource-picker quests-objective-picker"
+                          onClick={() =>
+                            openObjectivePicker(objectiveIndex)
                           }
-                        />
+                        >
+                          {(() => {
+                            const option = objectiveOptionFor(
+                              objective.itemNames
+                            );
+                            return option ? (
+                              <>
+                                {option.image ? (
+                                  <img
+                                    className="quests-resource-picker-img"
+                                    src={option.image}
+                                    alt=""
+                                  />
+                                ) : null}
+                                <span className="quests-resource-picker-text">
+                                  <strong>{option.name}</strong>
+                                  <small>{option.note}</small>
+                                </span>
+                              </>
+                            ) : (
+                              <span className="quests-resource-picker-text">
+                                <strong>
+                                  {objective.itemNames[0] ||
+                                    "Choose a resource…"}
+                                </strong>
+                                <small>
+                                  {objective.itemNames.length > 0
+                                    ? "Custom item · click to choose a resource"
+                                    : "Pick the resource to gather"}
+                                </small>
+                              </span>
+                            );
+                          })()}
+                        </button>
                         <span className="quests-hint">
-                          Comma-separated pickup names or aliases.
-                          Case-insensitive.
+                          Select the resource the player needs to gather for
+                          this objective. Matching is case-insensitive.
                         </span>
-                      </label>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -1138,20 +1218,30 @@ export function QuestStudio() {
           )}
         </Modal>
       )}
-      {rewardPickerOpen && (
+      {resourcePicker && (
         <Modal
-          title="Choose reward resource"
+          title={
+            resourcePicker.kind === "objective"
+              ? "Choose objective resource"
+              : "Choose reward resource"
+          }
           className="quests-resource-modal"
-          onClose={() => setRewardPickerOpen(false)}
+          onClose={() => setResourcePicker(null)}
           footer={
             <button
               className="ui-modal-btn"
-              onClick={() => setRewardPickerOpen(false)}
+              onClick={() => setResourcePicker(null)}
             >
               Cancel
             </button>
           }
         >
+          {resourcePicker.kind === "objective" && (
+            <p className="quests-hint">
+              Choose the resource the player needs to gather for this
+              objective.
+            </p>
+          )}
           <input
             autoFocus
             type="search"
@@ -1159,7 +1249,11 @@ export function QuestStudio() {
             placeholder="Search resources…"
             value={resourceSearch}
             onChange={(e) => setResourceSearch(e.target.value)}
-            aria-label="Search reward resources"
+            aria-label={
+              resourcePicker.kind === "objective"
+                ? "Search objective resources"
+                : "Search reward resources"
+            }
           />
           {artError && (
             <p className="quests-hint">
@@ -1176,10 +1270,25 @@ export function QuestStudio() {
             <div className="quests-resource-grid" role="listbox">
               {filteredRewardOptions.map((option) => {
                 const isSelected =
-                  selectedQuest?.reward?.resource ===
-                    (option.source === "resource" ? option.id : undefined) &&
-                  selectedQuest?.reward?.art ===
-                    (option.source === "art" ? option.id : undefined);
+                  resourcePicker.kind === "objective"
+                    ? (() => {
+                        const objective =
+                          selectedQuest?.objectives[
+                            resourcePicker.objectiveIndex
+                          ];
+                        return objective
+                          ? objectiveOptionSelected(
+                              objective.itemNames,
+                              option
+                            )
+                          : false;
+                      })()
+                    : selectedQuest?.reward?.resource ===
+                        (option.source === "resource"
+                          ? option.id
+                          : undefined) &&
+                      selectedQuest?.reward?.art ===
+                        (option.source === "art" ? option.id : undefined);
                 return (
                   <button
                     key={`${option.source}:${option.id}`}
@@ -1189,7 +1298,16 @@ export function QuestStudio() {
                     className={`quests-resource-card${
                       isSelected ? " selected" : ""
                     }`}
-                    onClick={() => chooseRewardOption(option)}
+                    onClick={() => {
+                      if (resourcePicker.kind === "objective") {
+                        chooseObjectiveResource(
+                          resourcePicker.objectiveIndex,
+                          option
+                        );
+                      } else {
+                        chooseRewardOption(option);
+                      }
+                    }}
                   >
                     <span className="quests-resource-thumb">
                       <img src={option.image} alt="" />
