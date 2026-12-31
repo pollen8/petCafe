@@ -2006,7 +2006,18 @@ export function Designer() {
           </section>
 
           <section className="designer-section">
-            <h3>Palettes</h3>
+            <div className="designer-section-heading">
+              <h3>Palettes</h3>
+              <button
+                type="button"
+                className="designer-palette-add"
+                onClick={() => void handleCreatePalette()}
+                aria-label="New palette"
+                title="New palette"
+              >
+                +
+              </button>
+            </div>
             <select
               value={activePalette?.id ?? ""}
               onChange={(e) => handleSelectPalette(e.target.value)}
@@ -2018,7 +2029,6 @@ export function Designer() {
               ))}
             </select>
             <div className="designer-row designer-palette-actions">
-              <button onClick={() => void handleCreatePalette()}>New</button>
               <button
                 onClick={() => void handleRenamePalette()}
                 disabled={!activePalette}
@@ -2080,11 +2090,11 @@ export function Designer() {
                 Remove
               </button>
             </div>
-            <p className="designer-muted designer-palette-hint">
-              {selectedSwatch !== null
-                ? `Swatch ${selectedSwatch + 1} selected`
-                : "Click a swatch to draw with it and select it."}
-            </p>
+            {selectedSwatch === null && (
+              <p className="designer-muted designer-palette-hint">
+                Click a swatch to draw with it and select it.
+              </p>
+            )}
           </section>
 
           <section className="designer-section">
