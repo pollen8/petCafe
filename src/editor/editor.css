@@ -907,3 +907,33 @@
 .editor-sidebar .editor-section-toggle:focus-visible .editor-section-grip {
   color: #9aa3b5;
 }
+
+.editor-sidebar.is-collapsed {
+  width: 26px;
+  padding: 0;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.editor-sidebar .editor-sidebar-expand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 64px;
+  padding: 0;
+  border: 1px solid #3a3f4b;
+  border-radius: 6px;
+  background: #1c1f28;
+  color: #9aa3b5;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.editor-sidebar .editor-sidebar-expand:hover {
+  background: #2a2f3a;
+  color: #e6e8ee;
+  border-color: #4a5160;
+}

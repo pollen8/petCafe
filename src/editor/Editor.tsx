@@ -401,6 +401,9 @@ export function Editor() {
     overId: SidebarSectionId | null;
     position: "before" | "after" | "end";
   } | null>(null);
+  const [openEmptyPanels, setOpenEmptyPanels] = useState<
+    Record<SidebarPanelId, boolean>
+  >({ left: false, right: false });
 
   const allPlaceables = [...PLACEABLES, ...customObjects];
   const activeTheme =
@@ -2095,6 +2098,22 @@ export function Editor() {
     map && selectedObjectIndex !== null
       ? map.layers.objects[selectedObjectIndex] ?? null
       : null;
+  const visibleLeftSections = sidebarLayout.left
+    .filter(isSidebarSectionVisible)
+    .join(",");
+  const visibleRightSections = sidebarLayout.right
+    .filter(isSidebarSectionVisible)
+    .join(",");
+
+  useEffect(() => {
+    setOpenEmptyPanels((prev) => {
+      const next = {
+        left: visibleLeftSections ? false : prev.left,
+        right: visibleRightSections ? false : prev.right,
+      };
+      return next.left === prev.left && next.right === prev.right ? prev : next;
+    });
+  }, [visibleLeftSections, visibleRightSections]);
   const dialogArtItem =
     dialog?.kind === "object"
       ? artList.find((entry) => entry.name === dialog.art) ?? null
@@ -2136,6 +2155,24 @@ export function Editor() {
         })
       : -1;
 
+  function isSidebarSectionVisible(id: SidebarSectionId): boolean {
+    switch (id) {
+      case "tool":
+      case "layers":
+        return true;
+      case "marquee":
+        return tool === "marquee";
+      case "tiles":
+        return tool === "paint" || tool === "fill";
+      case "brush":
+        return tool === "brush";
+      case "objects":
+        return tool === "object" || tool === "select";
+      case "selectedObject":
+        return !!selectedObject && (tool === "select" || tool === "object");
+    }
+  }
+
   function getSidebarSectionProps(
     id: SidebarSectionId,
     panel: SidebarPanelId
@@ -2175,6 +2212,7 @@ export function Editor() {
     id: SidebarSectionId,
     panel: SidebarPanelId
   ): ReactNode {
+    if (!isSidebarSectionVisible(id)) return null;
     const dragProps = getSidebarSectionProps(id, panel);
     switch (id) {
       case "tool":
@@ -2271,7 +2309,6 @@ export function Editor() {
           </SidebarSection>
         );
       case "marquee":
-        if (tool !== "marquee") return null;
         return (
           <SidebarSection title="Marquee" {...dragProps}>
               <p className="editor-hint">
@@ -2301,7 +2338,6 @@ export function Editor() {
           </SidebarSection>
         );
       case "tiles":
-        if (tool !== "paint" && tool !== "fill") return null;
         return (
           <SidebarSection title="Tiles" {...dragProps}>
               <div className="editor-tileset-tabs">
@@ -2360,7 +2396,6 @@ export function Editor() {
           </SidebarSection>
         );
       case "brush":
-        if (tool !== "brush") return null;
         return (
           <SidebarSection title="Brush" {...dragProps}>
               <div className="editor-brush-list">
@@ -2788,7 +2823,6 @@ export function Editor() {
           </SidebarSection>
         );
       case "objects":
-        if (tool !== "object" && tool !== "select") return null;
         return (
           <SidebarSection
             title="Objects"
@@ -2998,9 +3032,7 @@ export function Editor() {
           </SidebarSection>
         );
       case "selectedObject":
-        if (!(selectedObject && (tool === "select" || tool === "object"))) {
-          return null;
-        }
+        if (!selectedObject) return null;
         return (
           <SidebarSection title="Selected object" {...dragProps}>
               <label className="editor-field">
@@ -3208,6 +3240,29 @@ export function Editor() {
     const rendered = sidebarLayout[panel]
       .map((id) => ({ id, node: renderSidebarSection(id, panel) }))
       .filter((entry) => entry.node !== null);
+    const collapsedEmpty = rendered.length === 0 && !openEmptyPanels[panel];
+    if (collapsedEmpty) {
+      const label = panel === "right" ? "Show right panel" : "Show left panel";
+      return (
+        <aside
+          className={`editor-sidebar editor-sidebar-${panel}${
+            panel === "right" ? " editor-sidebar-right" : ""
+          } is-collapsed`}
+        >
+          <button
+            type="button"
+            className="editor-sidebar-expand"
+            title={label}
+            aria-label={label}
+            onClick={() =>
+              setOpenEmptyPanels((prev) => ({ ...prev, [panel]: true }))
+            }
+          >
+            <span aria-hidden="true">{panel === "right" ? "‹" : "›"}</span>
+          </button>
+        </aside>
+      );
+    }
     const dropAtEnd =
       sectionDropTarget?.panel === panel && sectionDropTarget.overId === null;
     return (
