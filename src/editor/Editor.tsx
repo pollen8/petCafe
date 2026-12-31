@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useEffect,
   useRef,
   useState,
@@ -25,6 +26,13 @@ import {
   type ObjectTheme,
 } from "./objectThemes";
 import { normalizeMapTilesets } from "./normalizeMap";
+import {
+  loadSidebarLayout,
+  persistSidebarLayout,
+  type SidebarLayout,
+  type SidebarPanelId,
+  type SidebarSectionId,
+} from "./sidebarLayout";
 import {
   clampMarqueeOffset,
   clearMarqueeRegion,
@@ -128,6 +136,13 @@ type SidebarSectionProps = {
   action?: ReactNode;
   className?: string;
   children: ReactNode;
+  draggable?: boolean;
+  isDragging?: boolean;
+  dropPosition?: "before" | "after" | null;
+  onDragStart?: (e: React.DragEvent<HTMLDivElement>) => void;
+  onDragEnd?: () => void;
+  onDragOver?: (e: React.DragEvent<HTMLElement>) => void;
+  onDrop?: (e: React.DragEvent<HTMLElement>) => void;
 };
 
 function SidebarSection({
@@ -137,15 +152,32 @@ function SidebarSection({
   action,
   className,
   children,
+  draggable = false,
+  isDragging = false,
+  dropPosition = null,
+  onDragStart,
+  onDragEnd,
+  onDragOver,
+  onDrop,
 }: SidebarSectionProps) {
   return (
     <section
-      className={`editor-sidebar-section${className ? ` ${className}` : ""}`}
+      className={`editor-sidebar-section${className ? ` ${className}` : ""}${
+        isDragging ? " is-dragging" : ""
+      }${dropPosition ? ` drop-${dropPosition}` : ""}`}
+      onDragOver={onDragOver}
+      onDrop={onDrop}
     >
-      <div className="editor-section-head">
+      <div
+        className="editor-section-head"
+        draggable={draggable}
+        onDragStart={onDragStart}
+        onDragEnd={onDragEnd}
+      >
         <button
           type="button"
           className="editor-section-toggle"
+          draggable={draggable}
           aria-expanded={!collapsed}
           onClick={onToggle}
         >
@@ -153,6 +185,11 @@ function SidebarSection({
             {collapsed ? "▸" : "▾"}
           </span>
           <span>{title}</span>
+          {draggable && (
+            <span className="editor-section-grip" aria-hidden="true">
+              ⋮⋮
+            </span>
+          )}
         </button>
         {action}
       </div>
@@ -353,6 +390,16 @@ export function Editor() {
   const [collapsedSections, setCollapsedSections] = useState<
     Record<string, boolean>
   >({});
+  const [sidebarLayout, setSidebarLayout] =
+    useState<SidebarLayout>(loadSidebarLayout);
+  const draggedSectionRef = useRef<SidebarSectionId | null>(null);
+  const [draggingSectionId, setDraggingSectionId] =
+    useState<SidebarSectionId | null>(null);
+  const [sectionDropTarget, setSectionDropTarget] = useState<{
+    panel: SidebarPanelId;
+    overId: SidebarSectionId | null;
+    position: "before" | "after" | "end";
+  } | null>(null);
 
   const allPlaceables = [...PLACEABLES, ...customObjects];
   const activeTheme =
@@ -1772,6 +1819,127 @@ export function Editor() {
     setCollapsedSections((prev) => ({ ...prev, [id]: !prev[id] }));
   }
 
+  function resetSectionDrag() {
+    draggedSectionRef.current = null;
+    setDraggingSectionId(null);
+    setSectionDropTarget(null);
+  }
+
+  function handleSectionDragStart(
+    id: SidebarSectionId,
+    e: React.DragEvent<HTMLDivElement>
+  ) {
+    draggedSectionRef.current = id;
+    setDraggingSectionId(id);
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("application/x-pet-cafe-section", id);
+    e.dataTransfer.setData("text/plain", id);
+  }
+
+  function handleSectionDragOver(
+    id: SidebarSectionId,
+    panel: SidebarPanelId,
+    e: React.DragEvent<HTMLElement>
+  ) {
+    if (!draggedSectionRef.current) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = "move";
+    const rect = e.currentTarget.getBoundingClientRect();
+    const position: "before" | "after" =
+      e.clientY < rect.top + rect.height / 2 ? "before" : "after";
+    setSectionDropTarget((prev) =>
+      prev &&
+      prev.panel === panel &&
+      prev.overId === id &&
+      prev.position === position
+        ? prev
+        : { panel, overId: id, position }
+    );
+  }
+
+  function handleSectionDrop(
+    id: SidebarSectionId,
+    panel: SidebarPanelId,
+    e: React.DragEvent<HTMLElement>
+  ) {
+    e.preventDefault();
+    e.stopPropagation();
+    const dragged =
+      draggedSectionRef.current ??
+      (e.dataTransfer.getData(
+        "application/x-pet-cafe-section"
+      ) as SidebarSectionId);
+    if (!dragged) {
+      resetSectionDrag();
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const position: "before" | "after" =
+      e.clientY < rect.top + rect.height / 2 ? "before" : "after";
+    moveSidebarSection(dragged, { panel, overId: id, position });
+    resetSectionDrag();
+  }
+
+  function handlePanelDragOver(
+    panel: SidebarPanelId,
+    e: React.DragEvent<HTMLElement>
+  ) {
+    if (!draggedSectionRef.current) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    setSectionDropTarget((prev) =>
+      prev && prev.panel === panel && prev.overId === null
+        ? prev
+        : { panel, overId: null, position: "end" }
+    );
+  }
+
+  function handlePanelDrop(
+    panel: SidebarPanelId,
+    e: React.DragEvent<HTMLElement>
+  ) {
+    const dragged = draggedSectionRef.current;
+    if (!dragged) return;
+    e.preventDefault();
+    moveSidebarSection(dragged, { panel, overId: null, position: "end" });
+    resetSectionDrag();
+  }
+
+  function moveSidebarSection(
+    sectionId: SidebarSectionId,
+    target: {
+      panel: SidebarPanelId;
+      overId: SidebarSectionId | null;
+      position: "before" | "after" | "end";
+    }
+  ) {
+    const sourcePanel: SidebarPanelId | null = sidebarLayout.left.includes(
+      sectionId
+    )
+      ? "left"
+      : sidebarLayout.right.includes(sectionId)
+        ? "right"
+        : null;
+    if (!sourcePanel) return;
+    const next: SidebarLayout = {
+      left: [...sidebarLayout.left],
+      right: [...sidebarLayout.right],
+    };
+    next[sourcePanel] = next[sourcePanel].filter((id) => id !== sectionId);
+    const targetList = next[target.panel];
+    let insertAt = targetList.length;
+    if (target.overId) {
+      const overIndex = targetList.indexOf(target.overId);
+      if (overIndex >= 0) {
+        insertAt = overIndex + (target.position === "after" ? 1 : 0);
+      }
+    }
+    targetList.splice(insertAt, 0, sectionId);
+    setSidebarLayout(next);
+    persistSidebarLayout(next);
+  }
+
   function updateBrushes(next: BrushDef[]) {
     setBrushes(next);
     persistBrushDefs(next);
@@ -1952,6 +2120,1079 @@ export function Editor() {
           );
         })
       : -1;
+
+  function getSidebarSectionProps(
+    id: SidebarSectionId,
+    panel: SidebarPanelId
+  ): {
+    collapsed: boolean;
+    onToggle: () => void;
+    draggable: boolean;
+    isDragging: boolean;
+    dropPosition: "before" | "after" | null;
+    onDragStart: (e: React.DragEvent<HTMLDivElement>) => void;
+    onDragEnd: () => void;
+    onDragOver: (e: React.DragEvent<HTMLElement>) => void;
+    onDrop: (e: React.DragEvent<HTMLElement>) => void;
+  } {
+    const dropPosition =
+      sectionDropTarget &&
+      sectionDropTarget.panel === panel &&
+      sectionDropTarget.overId === id
+        ? sectionDropTarget.position === "before"
+          ? "before"
+          : "after"
+        : null;
+    return {
+      collapsed: !!collapsedSections[id],
+      onToggle: () => toggleSection(id),
+      draggable: true,
+      isDragging: draggingSectionId === id,
+      dropPosition,
+      onDragStart: (e) => handleSectionDragStart(id, e),
+      onDragEnd: resetSectionDrag,
+      onDragOver: (e) => handleSectionDragOver(id, panel, e),
+      onDrop: (e) => handleSectionDrop(id, panel, e),
+    };
+  }
+
+  function renderSidebarSection(
+    id: SidebarSectionId,
+    panel: SidebarPanelId
+  ): ReactNode {
+    const dragProps = getSidebarSectionProps(id, panel);
+    switch (id) {
+      case "tool":
+        return (
+          <SidebarSection title="Tool" {...dragProps}>
+            <div className="editor-tool-row">
+              {(
+                [
+                  ["paint", "Paint tile"],
+                  ["fill", "Fill area"],
+                  ["brush", "Brush (edges)"],
+                  ["erase", "Erase"],
+                  ["collision", "Collision"],
+                  ["object", "Place object"],
+                  ["select", "Select / move"],
+                  ["marquee", "Marquee"],
+                ] as [Tool, string][]
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  className={tool === value ? "active" : ""}
+                  onClick={() => setTool(value)}
+                >
+                  {label}
+                </button>
+              ))}
+              <button
+                className={generatorOpen ? "active" : ""}
+                onClick={() => setGeneratorOpen(true)}
+              >
+                Tile generator
+              </button>
+            </div>
+            <p className="editor-hint">
+              Tip: hold Space and drag any object on the map to move it.
+            </p>
+          </SidebarSection>
+        );
+      case "layers":
+        return (
+          <SidebarSection title="Layers" {...dragProps}>
+            {(Object.keys(LAYER_LABELS) as LayerName[]).map((name) => (
+              <div key={name} className="editor-layer-row">
+                <label>
+                  <input
+                    type="radio"
+                    name="paint-layer"
+                    checked={layer === name}
+                    onChange={() => setLayer(name)}
+                  />
+                  {LAYER_LABELS[name]}
+                </label>
+                <input
+                  type="checkbox"
+                  title="Visible"
+                  checked={show[name]}
+                  onChange={() => toggleLayer(name)}
+                />
+              </div>
+            ))}
+            <div className="editor-layer-row">
+              <label>Objects</label>
+              <input
+                type="checkbox"
+                title="Visible"
+                checked={show.objects}
+                onChange={() =>
+                  setShow((s) => ({ ...s, objects: !s.objects }))
+                }
+              />
+            </div>
+            <div className="editor-layer-row">
+              <label>Collision overlay</label>
+              <input
+                type="checkbox"
+                checked={show.collision}
+                onChange={() =>
+                  setShow((s) => ({ ...s, collision: !s.collision }))
+                }
+              />
+            </div>
+            <div className="editor-layer-row">
+              <label>Grid</label>
+              <input
+                type="checkbox"
+                checked={show.grid}
+                onChange={() => setShow((s) => ({ ...s, grid: !s.grid }))}
+              />
+            </div>
+            <p className="editor-hint">
+              Background draws behind the hero. Background deco also draws
+              behind, after background. Foreground draws in front of the hero.
+            </p>
+          </SidebarSection>
+        );
+      case "marquee":
+        if (tool !== "marquee") return null;
+        return (
+          <SidebarSection title="Marquee" {...dragProps}>
+              <p className="editor-hint">
+                Drag on the map to select a rectangle on the active layer.
+                Drag inside the selection to move its tiles. Delete clears the
+                selected area; Escape or Deselect removes the selection. The
+                Fill area tool respects the selection boundaries.
+              </p>
+              {marquee ? (
+                <>
+                  <p className="editor-hint editor-hint-small">
+                    Selected {marquee.w}×{marquee.h} at ({marquee.x},{" "}
+                    {marquee.y}) on {LAYER_LABELS[layer]}
+                  </p>
+                  <div className="editor-coord-row">
+                    <button onClick={deleteMarqueeSelection}>
+                      Delete selection
+                    </button>
+                    <button onClick={clearMarqueeSelection}>Deselect</button>
+                  </div>
+                </>
+              ) : (
+                <p className="editor-hint editor-hint-small">
+                  No selection yet.
+                </p>
+              )}
+          </SidebarSection>
+        );
+      case "tiles":
+        if (tool !== "paint" && tool !== "fill") return null;
+        return (
+          <SidebarSection title="Tiles" {...dragProps}>
+              <div className="editor-tileset-tabs">
+                {TILESETS.map((ts) => (
+                  <button
+                    key={ts.source}
+                    className={selectedSource === ts.source ? "active" : ""}
+                    onClick={() => {
+                      setSelectedSource(ts.source);
+                      setSelectedTile(null);
+                    }}
+                  >
+                    {ts.source}
+                  </button>
+                ))}
+              </div>
+              {palette && (
+                <div className="editor-tile-palette">
+                  {palette.indices.map((idx) => {
+                    const col = idx % palette.def.columns;
+                    const row = Math.floor(idx / palette.def.columns);
+                    const selected =
+                      selectedTile?.source === palette.def.source &&
+                      selectedTile.localIndex === idx;
+                    return (
+                      <button
+                        key={idx}
+                        className={`editor-tile-swatch${
+                          selected ? " active" : ""
+                        }`}
+                        title={`${palette.def.source} #${idx}`}
+                        onClick={() => {
+                          setSelectedTile({
+                            source: palette.def.source,
+                            localIndex: idx,
+                          });
+                          if (tool !== "fill") setTool("paint");
+                        }}
+                      >
+                        <span
+                          style={{
+                            backgroundImage: `url(${palette.def.image})`,
+                            backgroundPosition: `-${col * 16}px -${
+                              row * 16
+                            }px`,
+                            backgroundSize: `${
+                              palette.def.columns * 16
+                            }px ${palette.def.rows * 16}px`,
+                          }}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+          </SidebarSection>
+        );
+      case "brush":
+        if (tool !== "brush") return null;
+        return (
+          <SidebarSection title="Brush" {...dragProps}>
+              <div className="editor-brush-list">
+                {brushes.map((brush) => (
+                  <button
+                    key={brush.id}
+                    className={`editor-brush-item${
+                      brush.id === selectedBrushId ? " active" : ""
+                    }`}
+                    onClick={() => {
+                      setSelectedBrushId(brush.id);
+                      setEditGridCell(null);
+                      setEditInnerMask(0);
+                    }}
+                  >
+                    <span>{brush.label}</span>
+                    <small>
+                      {brush.kind === "wang"
+                        ? "wang corners"
+                        : brush.kind === "grid9"
+                        ? "3×3 grid"
+                        : "4×4 grid"}{" "}
+                      · {brush.tileset}
+                    </small>
+                  </button>
+                ))}
+              </div>
+              {activeBrush && (
+                <div className="editor-brush-detail">
+                  {activeBrush.kind === "wang" ? (
+                    <>
+                      <p className="editor-hint">
+                        Fills <strong>{activeBrush.fillName}</strong> over{" "}
+                        <strong>{activeBrush.backgroundName}</strong> using a
+                        Tiled corner wang set ({activeBrush.tiles.length}{" "}
+                        matching tiles). Corners resolve from the cells around
+                        each tile vertex, so paint over a{" "}
+                        {activeBrush.backgroundName} area (or paint a larger
+                        shape). Right-click erases back to{" "}
+                        {activeBrush.backgroundName}.
+                      </p>
+                      <div className="editor-brush-grid cols-4 editor-brush-pattern-grid">
+                        {Array.from({ length: 16 }, (_, mask) => {
+                          const def = TILESETS.find(
+                            (t) => t.source === activeBrush.tileset
+                          );
+                          const tileIndex = previewWangPatternTile(
+                            activeBrush,
+                            mask
+                          );
+                          const corners = wangPatternCorners(
+                            activeBrush,
+                            mask
+                          );
+                          const filled = ["TL", "TR", "BR", "BL"].filter(
+                            (_, i) =>
+                              corners[i] === activeBrush.fillColor
+                          );
+                          return (
+                            <div
+                              key={mask}
+                              className="editor-brush-cell editor-brush-cell-pattern"
+                              title={`Fill corners: ${
+                                filled.length ? filled.join(" + ") : "none"
+                              } (pattern ${mask})`}
+                            >
+                              {def && tileIndex !== null ? (
+                                <span
+                                  className="editor-brush-cell-tile"
+                                  style={tileSwatchStyle(def, tileIndex)}
+                                />
+                              ) : (
+                                <span className="editor-brush-cell-empty">
+                                  ·
+                                </span>
+                              )}
+                              <em>{mask}</em>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <p className="editor-hint editor-hint-small">
+                        4×4 corner preview (TL=1 · TR=2 · BR=4 · BL=8).
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <label className="editor-field">
+                        Brush name
+                        <input
+                          value={activeBrush.label}
+                          onChange={(e) =>
+                            renameBrush(activeBrush.id, e.target.value)
+                          }
+                        />
+                      </label>
+                      <p className="editor-hint">
+                        {activeBrush.kind === "grid9"
+                          ? "3×3 edge/corner grid: pick which tile is used depending on which sides are exposed. Click a cell, then choose its tile below."
+                          : "4×4 neighbour grid: pick which tile is used for each connected-neighbour mask (N/E/S/W). Click a cell, then choose its tile below."}
+                      </p>
+                      {activeBrush.kind === "grid16" && (
+                        <>
+                          <p className="editor-hint editor-hint-small">
+                            Layout follows the map: N top, S bottom, W left, E right.
+                          </p>
+                          <p className="editor-hint editor-hint-small">
+                            Cyan edges show which sides connect to another brush
+                            tile. Dotted cells have inner-corner variants.
+                          </p>
+                        </>
+                      )}
+                      <div
+                        className={`editor-brush-grid cols-${
+                          activeBrush.kind === "grid9" ? "3" : "4"
+                        }`}
+                      >
+                        {(activeBrush.kind === "grid9"
+                          ? activeBrush.cells.map((_, idx) => idx)
+                          : GRID16_LAYOUT
+                        ).map((idx) => {
+                          const tileIndex = activeBrush.cells[idx];
+                          const def = TILESETS.find(
+                            (t) => t.source === activeBrush.tileset
+                          );
+                          const role =
+                            activeBrush.kind === "grid9"
+                              ? GRID9_ROLES[idx]
+                              : GRID16_LABELS[idx];
+                          const hasInner =
+                            activeBrush.kind === "grid16" &&
+                            grid16InnerVariants(idx).length > 1;
+                          const title =
+                            activeBrush.kind === "grid9"
+                              ? `Role: ${
+                                  GRID9_ROLE_LABELS[
+                                    GRID9_ROLES[
+                                      idx
+                                    ] as keyof typeof GRID9_ROLE_LABELS
+                                  ]
+                                }${
+                                  tileIndex !== null
+                                    ? ` — tile #${tileIndex}`
+                                    : ""
+                                }`
+                              : `Connected neighbours: ${
+                                  GRID16_LABELS[idx]
+                                }${
+                                  tileIndex !== null
+                                    ? ` — tile #${tileIndex}`
+                                    : ""
+                                }${
+                                  hasInner
+                                    ? " (has inner-corner variants)"
+                                    : ""
+                                }`;
+                          return (
+                            <button
+                              key={idx}
+                              className={`editor-brush-cell${
+                                editGridCell === idx ? " active" : ""
+                              }${hasInner ? " editor-brush-cell-has-inner" : ""}`}
+                              title={title}
+                              onClick={() => {
+                                setEditGridCell(
+                                  editGridCell === idx ? null : idx
+                                );
+                                setEditInnerMask(0);
+                              }}
+                            >
+                              <span className="editor-brush-cell-preview">
+                                {def && tileIndex !== null ? (
+                                  <span
+                                    className="editor-brush-cell-tile"
+                                    style={tileSwatchStyle(def, tileIndex)}
+                                  />
+                                ) : (
+                                  <span className="editor-brush-cell-empty">
+                                    ·
+                                  </span>
+                                )}
+                                {activeBrush.kind === "grid16" && (
+                                  <>
+                                    {idx & 1 ? (
+                                      <span className="editor-brush-link editor-brush-link-n" />
+                                    ) : null}
+                                    {idx & 2 ? (
+                                      <span className="editor-brush-link editor-brush-link-e" />
+                                    ) : null}
+                                    {idx & 4 ? (
+                                      <span className="editor-brush-link editor-brush-link-s" />
+                                    ) : null}
+                                    {idx & 8 ? (
+                                      <span className="editor-brush-link editor-brush-link-w" />
+                                    ) : null}
+                                  </>
+                                )}
+                              </span>
+                              <em>{role}</em>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {editGridCell !== null &&
+                        (() => {
+                          const editCell = editGridCell;
+                          const def = TILESETS.find(
+                            (t) => t.source === activeBrush.tileset
+                          );
+                          if (!def) return null;
+                          const innerCells =
+                            activeBrush.kind === "grid16"
+                              ? activeBrush.innerCells
+                              : undefined;
+                          const variants =
+                            activeBrush.kind === "grid16"
+                              ? grid16InnerVariants(editCell)
+                              : [];
+                          const selectedTile =
+                            activeBrush.kind === "grid16" && editInnerMask !== 0
+                              ? innerCells?.[`${editCell}:${editInnerMask}`] ??
+                                null
+                              : activeBrush.cells[editCell];
+                          return (
+                            <div className="editor-brush-edit">
+                              {variants.length > 1 && (
+                                <div className="editor-brush-inner">
+                                  <div className="editor-brush-edit-head">
+                                    <span>Inner corner when diagonal empty</span>
+                                  </div>
+                                  <p className="editor-hint editor-hint-small">
+                                    Pick the tile used when the listed diagonal
+                                    cell has no brush tile.
+                                  </p>
+                                  <div className="editor-brush-variants">
+                                    {variants.map((variantMask) => {
+                                      const variantTile =
+                                        variantMask === 0
+                                          ? activeBrush.cells[editCell]
+                                          : innerCells?.[
+                                              `${editCell}:${variantMask}`
+                                            ] ??
+                                            activeBrush.cells[editCell];
+                                      const variantLabel =
+                                        variantMask === 0
+                                          ? "full"
+                                          : grid16CornerLabel(variantMask);
+                                      return (
+                                        <button
+                                          key={variantMask}
+                                          className={`editor-brush-variant${
+                                            editInnerMask === variantMask
+                                              ? " active"
+                                              : ""
+                                          }`}
+                                          title={
+                                            variantMask === 0
+                                              ? "Full corner (no empty diagonal)"
+                                              : `Empty diagonal: ${grid16CornerLabel(
+                                                  variantMask
+                                                )}`
+                                          }
+                                          onClick={() =>
+                                            setEditInnerMask(variantMask)
+                                          }
+                                        >
+                                          <span className="editor-brush-cell-preview">
+                                            {variantTile !== null ? (
+                                              <span
+                                                className="editor-brush-cell-tile"
+                                                style={tileSwatchStyle(
+                                                  def,
+                                                  variantTile
+                                                )}
+                                              />
+                                            ) : (
+                                              <span className="editor-brush-cell-empty">
+                                                ·
+                                              </span>
+                                            )}
+                                          </span>
+                                          <em>{variantLabel}</em>
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )}
+                              <div className="editor-brush-edit-head">
+                                <span>
+                                  Tile for{" "}
+                                  <strong>
+                                    {activeBrush.kind === "grid9"
+                                      ? GRID9_ROLES[editCell]
+                                      : `${GRID16_LABELS[editCell]}${
+                                          editInnerMask !== 0
+                                            ? ` · ${grid16CornerLabel(
+                                                editInnerMask
+                                              )} empty`
+                                            : ""
+                                        }`}
+                                  </strong>
+                                </span>
+                                <button
+                                  onClick={() => {
+                                    if (
+                                      activeBrush.kind === "grid16" &&
+                                      editInnerMask !== 0
+                                    ) {
+                                      assignInnerCell(
+                                        activeBrush.id,
+                                        editCell,
+                                        editInnerMask,
+                                        null
+                                      );
+                                    } else {
+                                      assignGridCell(
+                                        activeBrush.id,
+                                        editCell,
+                                        null
+                                      );
+                                    }
+                                  }}
+                                >
+                                  Clear
+                                </button>
+                              </div>
+                              <div className="editor-brush-picker">
+                                {Array.from(
+                                  { length: def.columns * def.rows },
+                                  (_, idx) => idx
+                                ).map((idx) => (
+                                  <button
+                                    key={idx}
+                                    className={`editor-brush-swatch${
+                                      selectedTile === idx ? " active" : ""
+                                    }`}
+                                    title={`Tile #${idx}`}
+                                    onClick={() => {
+                                      if (
+                                        activeBrush.kind === "grid16" &&
+                                        editInnerMask !== 0
+                                      ) {
+                                        assignInnerCell(
+                                          activeBrush.id,
+                                          editCell,
+                                          editInnerMask,
+                                          idx
+                                        );
+                                      } else {
+                                        assignGridCell(
+                                          activeBrush.id,
+                                          editCell,
+                                          idx
+                                        );
+                                      }
+                                    }}
+                                  >
+                                    <span style={tileSwatchStyle(def, idx)} />
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        })()}
+                      <div className="editor-coord-row editor-brush-actions">
+                        {activeBrush.builtin && (
+                          <button
+                            onClick={() => resetGridBrush(activeBrush.id)}
+                          >
+                            Reset grid
+                          </button>
+                        )}
+                        {!activeBrush.builtin && (
+                          <button onClick={() => deleteBrush(activeBrush.id)}>
+                            Delete brush
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+              <div className="editor-brush-new">
+                <label className="editor-field">
+                  New grid brush from
+                  <select
+                    value={newBrushSource}
+                    onChange={(e) => setNewBrushSource(e.target.value)}
+                  >
+                    {TILESETS.map((ts) => (
+                      <option key={ts.source} value={ts.source}>
+                        {ts.source}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div className="editor-coord-row">
+                  <button onClick={() => addGridBrush("grid16")}>
+                    New 4×4
+                  </button>
+                </div>
+              </div>
+          </SidebarSection>
+        );
+      case "objects":
+        if (tool !== "object" && tool !== "select") return null;
+        return (
+          <SidebarSection
+            title="Objects"
+            {...dragProps}
+            action={
+              <button
+                className="editor-new-object-btn"
+                onClick={openNewObjectDialog}
+              >
+                + New object
+              </button>
+            }
+          >
+              <div className="editor-theme-picker">
+                <label className="editor-field">
+                  Theme
+                  <div className="editor-theme-dropdown-row">
+                    <select
+                      value={activeTheme ? activeTheme.id : "all"}
+                      onChange={(e) => setActiveThemeId(e.target.value)}
+                    >
+                      <option value="all">
+                        All objects ({allPlaceables.length})
+                      </option>
+                      {objectThemes.map((theme) => {
+                        const count = theme.objectKeys.filter((key) =>
+                          allPlaceables.some(
+                            (placeable) => placeable.key === key
+                          )
+                        ).length;
+                        return (
+                          <option key={theme.id} value={theme.id}>
+                            {theme.name} ({count})
+                          </option>
+                        );
+                      })}
+                    </select>
+                    <button
+                      type="button"
+                      className="editor-theme-inline-btn"
+                      title="Add new theme"
+                      aria-label="Add new theme"
+                      onClick={openCreateObjectThemeDialog}
+                    >
+                      +
+                    </button>
+                  </div>
+                </label>
+                <div className="editor-coord-row">
+                  <button
+                    onClick={openRenameObjectThemeDialog}
+                    disabled={!activeTheme}
+                  >
+                    Rename
+                  </button>
+                  <button
+                    onClick={openDeleteObjectThemeDialog}
+                    disabled={!activeTheme}
+                  >
+                    Delete
+                  </button>
+                </div>
+                {activeTheme && (
+                  <p className="editor-hint editor-hint-small">
+                    {activeTheme.name}: remove objects with − or add one below.
+                  </p>
+                )}
+              </div>
+              {themePlaceables.length === 0 ? (
+                <p className="editor-hint editor-hint-small">
+                  No objects in this theme yet.
+                </p>
+              ) : (
+                <div className="editor-placeable-list">
+                  {themePlaceables.map((p) => {
+                    const maxDim = Math.max(
+                      p.displayWidth,
+                      p.displayHeight,
+                      1
+                    );
+                    const scale =
+                      maxDim <= 16 ? 2 : Math.min(1, 36 / maxDim);
+                    return (
+                      <div key={p.key} className="editor-placeable-cell">
+                        <button
+                          className={`editor-placeable${
+                            selectedPlaceableKey === p.key ? " active" : ""
+                          }`}
+                          title={p.label}
+                          aria-label={p.label}
+                          draggable
+                          onDragStart={(e) => {
+                            e.dataTransfer.effectAllowed = "copy";
+                            e.dataTransfer.setData(
+                              "application/x-pet-cafe-placeable",
+                              p.key
+                            );
+                            e.dataTransfer.setData("text/plain", p.key);
+                            setSelectedPlaceableKey(p.key);
+                            setTool("object");
+                            setStatus(
+                              `Dragging ${p.label} — drop on the map to place it`
+                            );
+                          }}
+                          onClick={() => {
+                            setSelectedPlaceableKey(p.key);
+                            setTool("object");
+                          }}
+                        >
+                          <span className="editor-placeable-thumb-wrap">
+                            <span
+                              className="editor-placeable-thumb"
+                              style={
+                                p.art
+                                  ? {
+                                      backgroundImage: `url(${p.image})`,
+                                      backgroundSize: "contain",
+                                      backgroundPosition: "center",
+                                      width: p.displayWidth,
+                                      height: p.displayHeight,
+                                      transform: `scale(${scale})`,
+                                    }
+                                  : {
+                                      backgroundImage: `url(${p.image})`,
+                                      backgroundPosition: `-${p.frameX}px -${p.frameY}px`,
+                                      backgroundSize: `${
+                                        (images[p.image]?.naturalWidth ??
+                                          p.frameW) *
+                                        (p.displayWidth / p.frameW)
+                                      }px auto`,
+                                      width: p.displayWidth,
+                                      height: p.displayHeight,
+                                      transform: `scale(${scale})`,
+                                    }
+                              }
+                            />
+                          </span>
+                        </button>
+                        {activeTheme && (
+                          <button
+                            type="button"
+                            className="editor-placeable-remove"
+                            title={`Remove ${p.label} from ${activeTheme.name}`}
+                            aria-label={`Remove ${p.label} from ${activeTheme.name}`}
+                            onClick={() => removeObjectFromTheme(p.key)}
+                          >
+                            −
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              {activeTheme && (
+                <div className="editor-theme-add">
+                  {objectsNotInTheme.length > 0 ? (
+                    <label className="editor-field">
+                      Add object to theme
+                      <div className="editor-theme-dropdown-row">
+                        <select
+                          value={
+                            objectsNotInTheme.some(
+                              (p) => p.key === pendingThemeObjectKey
+                            )
+                              ? pendingThemeObjectKey
+                              : ""
+                          }
+                          onChange={(e) =>
+                            setPendingThemeObjectKey(e.target.value)
+                          }
+                        >
+                          <option value="">Choose an object…</option>
+                          {objectsNotInTheme.map((p) => (
+                            <option key={p.key} value={p.key}>
+                              {p.label}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          className="editor-theme-inline-btn"
+                          title="Add object to theme"
+                          aria-label="Add object to theme"
+                          disabled={
+                            !objectsNotInTheme.some(
+                              (p) => p.key === pendingThemeObjectKey
+                            )
+                          }
+                          onClick={() => {
+                            if (!pendingThemeObjectKey) return;
+                            addObjectToTheme(pendingThemeObjectKey);
+                            setPendingThemeObjectKey("");
+                          }}
+                        >
+                          +
+                        </button>
+                      </div>
+                    </label>
+                  ) : (
+                    <p className="editor-hint editor-hint-small">
+                      All objects are in this theme.
+                    </p>
+                  )}
+                </div>
+              )}
+          </SidebarSection>
+        );
+      case "selectedObject":
+        if (!(selectedObject && (tool === "select" || tool === "object"))) {
+          return null;
+        }
+        return (
+          <SidebarSection title="Selected object" {...dragProps}>
+              <label className="editor-field">
+                Name
+                <input
+                  value={selectedObject.name}
+                  onChange={(e) =>
+                    updateSelectedObject({ name: e.target.value })
+                  }
+                />
+              </label>
+              <div className="editor-coord-row">
+                <label className="editor-field">
+                  X
+                  <input
+                    type="number"
+                    value={selectedObject.x}
+                    onChange={(e) =>
+                      updateSelectedObject({ x: Number(e.target.value) })
+                    }
+                  />
+                </label>
+                <label className="editor-field">
+                  Y
+                  <input
+                    type="number"
+                    value={selectedObject.y}
+                    onChange={(e) =>
+                      updateSelectedObject({ y: Number(e.target.value) })
+                    }
+                  />
+                </label>
+              </div>
+              <div className="editor-coord-row">
+                <label className="editor-field">
+                  W
+                  <input
+                    type="number"
+                    value={selectedObject.width}
+                    onChange={(e) =>
+                      updateSelectedObject({ width: Number(e.target.value) })
+                    }
+                  />
+                </label>
+                <label className="editor-field">
+                  H
+                  <input
+                    type="number"
+                    value={selectedObject.height}
+                    onChange={(e) =>
+                      updateSelectedObject({ height: Number(e.target.value) })
+                    }
+                  />
+                </label>
+              </div>
+              <p className="editor-hint">
+                {selectedObject.type}
+                {selectedObject.variant ? ` (${selectedObject.variant})` : ""}
+                {selectedObject.resource ? ` (${selectedObject.resource})` : ""}
+              </p>
+              {selectedObject.type === "NPC" && (
+                <>
+                  <label className="editor-field">
+                    Dialogue override
+                    <input
+                      value={selectedObject.dialogue ?? ""}
+                      onChange={(e) =>
+                        updateSelectedObject({
+                          dialogue: e.target.value || undefined,
+                        })
+                      }
+                    />
+                  </label>
+                  <label className="editor-field">
+                    Quest
+                    <select
+                      value={selectedObject.questId ?? ""}
+                      onChange={(e) =>
+                        updateSelectedObject({
+                          questId: e.target.value || undefined,
+                        })
+                      }
+                    >
+                      <option value="">None</option>
+                      {QUESTS.map((quest) => (
+                        <option key={quest.id} value={quest.id}>
+                          {quest.title} ({quest.id})
+                        </option>
+                      ))}
+                      {selectedObject.questId &&
+                        !QUESTS.some(
+                          (quest) => quest.id === selectedObject.questId
+                        ) && (
+                          <option value={selectedObject.questId}>
+                            {selectedObject.questId} (unknown quest)
+                          </option>
+                        )}
+                    </select>
+                  </label>
+                </>
+              )}
+              {selectedObject.type === "Exit" && (
+                <SidebarSection
+                  title="Portal destination"
+                  className="editor-portal-config"
+                  collapsed={!!collapsedSections.portalDestination}
+                  onToggle={() => toggleSection("portalDestination")}
+                >
+                  <label className="editor-field">
+                    Target map
+                    <select
+                      value={selectedObject.targetMap ?? ""}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        updateSelectedObject({
+                          targetMap: value || undefined,
+                          targetX: undefined,
+                          targetY: undefined,
+                        });
+                      }}
+                    >
+                      <option value="">None (no portal)</option>
+                      {selectedObject.targetMap && !portalTargetMap && (
+                        <option value={selectedObject.targetMap}>
+                          {selectedObject.targetMap} (missing map)
+                        </option>
+                      )}
+                      {portalMaps.map((entry) => (
+                        <option key={entry.id} value={entry.id}>
+                          {entry.id}
+                          {entry.id === map?.id
+                            ? " (current map)"
+                            : ` (${entry.file})`}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {selectedObject.targetMap && (
+                    <label className="editor-field">
+                      Destination exit
+                      <select
+                        value={
+                          portalTargetExitIndex >= 0
+                            ? String(portalTargetExitIndex)
+                            : ""
+                        }
+                        onChange={(e) => {
+                          const exit =
+                            portalTargetExits[Number(e.target.value)];
+                          if (!exit) {
+                            updateSelectedObject({
+                              targetX: undefined,
+                              targetY: undefined,
+                            });
+                            return;
+                          }
+                          updateSelectedObject({
+                            targetX: Math.floor(exit.x / TILE) * TILE,
+                            targetY: Math.floor(exit.y / TILE) * TILE,
+                          });
+                        }}
+                      >
+                        <option value="">— select an exit —</option>
+                        {portalTargetExits.map((exit, index) => (
+                          <option key={index} value={index}>
+                            {exit.name || "Exit"} @ (
+                            {Math.floor(exit.x / TILE)},
+                            {Math.floor(exit.y / TILE)})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {!selectedObject.targetMap && (
+                    <p className="editor-hint editor-hint-small">
+                      No portal set. This Exit keeps the old HERO_EXITS event
+                      for level scripts; pick a map to make it load a
+                      destination map and exit.
+                    </p>
+                  )}
+                  {selectedObject.targetMap && (
+                    <p className="editor-hint editor-hint-small">
+                      {portalTargetExits.length === 0
+                        ? `No Exit objects on ${selectedObject.targetMap} yet — place one there first.`
+                        : portalTargetExitIndex < 0
+                        ? "Pick the destination exit the hero should arrive on."
+                        : selectedObject.targetMap === map?.id
+                        ? "Teleports within this map. The hero can re-use the destination exit after stepping off it."
+                        : "Stepping on this exit loads the target map and places the hero on the destination exit."}
+                    </p>
+                  )}
+                </SidebarSection>
+              )}
+              <button onClick={deleteSelectedObject}>
+                Delete selected object
+              </button>
+          </SidebarSection>
+        );
+      default:
+        return null;
+    }
+  }
+
+  function renderSidebarPanel(panel: SidebarPanelId): ReactNode {
+    const rendered = sidebarLayout[panel]
+      .map((id) => ({ id, node: renderSidebarSection(id, panel) }))
+      .filter((entry) => entry.node !== null);
+    const dropAtEnd =
+      sectionDropTarget?.panel === panel && sectionDropTarget.overId === null;
+    return (
+      <aside
+        className={`editor-sidebar editor-sidebar-${panel}${
+          panel === "right" ? " editor-sidebar-right" : ""
+        }${dropAtEnd ? " drag-over-end" : ""}`}
+        onDragOver={(e) => handlePanelDragOver(panel, e)}
+        onDrop={(e) => handlePanelDrop(panel, e)}
+      >
+        {rendered.map(({ id, node }) => (
+          <Fragment key={id}>{node}</Fragment>
+        ))}
+        {rendered.length === 0 && (
+          <div className="editor-panel-empty">
+            {panel === "right" ? "Drag sections here" : "No visible sections"}
+          </div>
+        )}
+      </aside>
+    );
+  }
 
   return (
     <div className="editor-root">
@@ -2565,1023 +3806,7 @@ export function Editor() {
       )}
 
       <div className="editor-body">
-        <aside className="editor-sidebar">
-          <SidebarSection
-            title="Tool"
-            collapsed={!!collapsedSections.tool}
-            onToggle={() => toggleSection("tool")}
-          >
-            <div className="editor-tool-row">
-              {(
-                [
-                  ["paint", "Paint tile"],
-                  ["fill", "Fill area"],
-                  ["brush", "Brush (edges)"],
-                  ["erase", "Erase"],
-                  ["collision", "Collision"],
-                  ["object", "Place object"],
-                  ["select", "Select / move"],
-                  ["marquee", "Marquee"],
-                ] as [Tool, string][]
-              ).map(([value, label]) => (
-                <button
-                  key={value}
-                  className={tool === value ? "active" : ""}
-                  onClick={() => setTool(value)}
-                >
-                  {label}
-                </button>
-              ))}
-              <button
-                className={generatorOpen ? "active" : ""}
-                onClick={() => setGeneratorOpen(true)}
-              >
-                Tile generator
-              </button>
-            </div>
-            <p className="editor-hint">
-              Tip: hold Space and drag any object on the map to move it.
-            </p>
-          </SidebarSection>
-
-          <SidebarSection
-            title="Layers"
-            collapsed={!!collapsedSections.layers}
-            onToggle={() => toggleSection("layers")}
-          >
-            {(Object.keys(LAYER_LABELS) as LayerName[]).map((name) => (
-              <div key={name} className="editor-layer-row">
-                <label>
-                  <input
-                    type="radio"
-                    name="paint-layer"
-                    checked={layer === name}
-                    onChange={() => setLayer(name)}
-                  />
-                  {LAYER_LABELS[name]}
-                </label>
-                <input
-                  type="checkbox"
-                  title="Visible"
-                  checked={show[name]}
-                  onChange={() => toggleLayer(name)}
-                />
-              </div>
-            ))}
-            <div className="editor-layer-row">
-              <label>Objects</label>
-              <input
-                type="checkbox"
-                title="Visible"
-                checked={show.objects}
-                onChange={() =>
-                  setShow((s) => ({ ...s, objects: !s.objects }))
-                }
-              />
-            </div>
-            <div className="editor-layer-row">
-              <label>Collision overlay</label>
-              <input
-                type="checkbox"
-                checked={show.collision}
-                onChange={() =>
-                  setShow((s) => ({ ...s, collision: !s.collision }))
-                }
-              />
-            </div>
-            <div className="editor-layer-row">
-              <label>Grid</label>
-              <input
-                type="checkbox"
-                checked={show.grid}
-                onChange={() => setShow((s) => ({ ...s, grid: !s.grid }))}
-              />
-            </div>
-            <p className="editor-hint">
-              Background draws behind the hero. Background deco also draws
-              behind, after background. Foreground draws in front of the hero.
-            </p>
-          </SidebarSection>
-
-          {tool === "marquee" && (
-            <SidebarSection
-              title="Marquee"
-              collapsed={!!collapsedSections.marquee}
-              onToggle={() => toggleSection("marquee")}
-            >
-              <p className="editor-hint">
-                Drag on the map to select a rectangle on the active layer.
-                Drag inside the selection to move its tiles. Delete clears the
-                selected area; Escape or Deselect removes the selection. The
-                Fill area tool respects the selection boundaries.
-              </p>
-              {marquee ? (
-                <>
-                  <p className="editor-hint editor-hint-small">
-                    Selected {marquee.w}×{marquee.h} at ({marquee.x},{" "}
-                    {marquee.y}) on {LAYER_LABELS[layer]}
-                  </p>
-                  <div className="editor-coord-row">
-                    <button onClick={deleteMarqueeSelection}>
-                      Delete selection
-                    </button>
-                    <button onClick={clearMarqueeSelection}>Deselect</button>
-                  </div>
-                </>
-              ) : (
-                <p className="editor-hint editor-hint-small">
-                  No selection yet.
-                </p>
-              )}
-            </SidebarSection>
-          )}
-
-          {(tool === "paint" || tool === "fill") && (
-            <SidebarSection
-              title="Tiles"
-              collapsed={!!collapsedSections.tiles}
-              onToggle={() => toggleSection("tiles")}
-            >
-              <div className="editor-tileset-tabs">
-                {TILESETS.map((ts) => (
-                  <button
-                    key={ts.source}
-                    className={selectedSource === ts.source ? "active" : ""}
-                    onClick={() => {
-                      setSelectedSource(ts.source);
-                      setSelectedTile(null);
-                    }}
-                  >
-                    {ts.source}
-                  </button>
-                ))}
-              </div>
-              {palette && (
-                <div className="editor-tile-palette">
-                  {palette.indices.map((idx) => {
-                    const col = idx % palette.def.columns;
-                    const row = Math.floor(idx / palette.def.columns);
-                    const selected =
-                      selectedTile?.source === palette.def.source &&
-                      selectedTile.localIndex === idx;
-                    return (
-                      <button
-                        key={idx}
-                        className={`editor-tile-swatch${
-                          selected ? " active" : ""
-                        }`}
-                        title={`${palette.def.source} #${idx}`}
-                        onClick={() => {
-                          setSelectedTile({
-                            source: palette.def.source,
-                            localIndex: idx,
-                          });
-                          if (tool !== "fill") setTool("paint");
-                        }}
-                      >
-                        <span
-                          style={{
-                            backgroundImage: `url(${palette.def.image})`,
-                            backgroundPosition: `-${col * 16}px -${
-                              row * 16
-                            }px`,
-                            backgroundSize: `${
-                              palette.def.columns * 16
-                            }px ${palette.def.rows * 16}px`,
-                          }}
-                        />
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </SidebarSection>
-          )}
-
-          {tool === "brush" && (
-            <SidebarSection
-              title="Brush"
-              collapsed={!!collapsedSections.brush}
-              onToggle={() => toggleSection("brush")}
-            >
-              <div className="editor-brush-list">
-                {brushes.map((brush) => (
-                  <button
-                    key={brush.id}
-                    className={`editor-brush-item${
-                      brush.id === selectedBrushId ? " active" : ""
-                    }`}
-                    onClick={() => {
-                      setSelectedBrushId(brush.id);
-                      setEditGridCell(null);
-                      setEditInnerMask(0);
-                    }}
-                  >
-                    <span>{brush.label}</span>
-                    <small>
-                      {brush.kind === "wang"
-                        ? "wang corners"
-                        : brush.kind === "grid9"
-                        ? "3×3 grid"
-                        : "4×4 grid"}{" "}
-                      · {brush.tileset}
-                    </small>
-                  </button>
-                ))}
-              </div>
-              {activeBrush && (
-                <div className="editor-brush-detail">
-                  {activeBrush.kind === "wang" ? (
-                    <>
-                      <p className="editor-hint">
-                        Fills <strong>{activeBrush.fillName}</strong> over{" "}
-                        <strong>{activeBrush.backgroundName}</strong> using a
-                        Tiled corner wang set ({activeBrush.tiles.length}{" "}
-                        matching tiles). Corners resolve from the cells around
-                        each tile vertex, so paint over a{" "}
-                        {activeBrush.backgroundName} area (or paint a larger
-                        shape). Right-click erases back to{" "}
-                        {activeBrush.backgroundName}.
-                      </p>
-                      <div className="editor-brush-grid cols-4 editor-brush-pattern-grid">
-                        {Array.from({ length: 16 }, (_, mask) => {
-                          const def = TILESETS.find(
-                            (t) => t.source === activeBrush.tileset
-                          );
-                          const tileIndex = previewWangPatternTile(
-                            activeBrush,
-                            mask
-                          );
-                          const corners = wangPatternCorners(
-                            activeBrush,
-                            mask
-                          );
-                          const filled = ["TL", "TR", "BR", "BL"].filter(
-                            (_, i) =>
-                              corners[i] === activeBrush.fillColor
-                          );
-                          return (
-                            <div
-                              key={mask}
-                              className="editor-brush-cell editor-brush-cell-pattern"
-                              title={`Fill corners: ${
-                                filled.length ? filled.join(" + ") : "none"
-                              } (pattern ${mask})`}
-                            >
-                              {def && tileIndex !== null ? (
-                                <span
-                                  className="editor-brush-cell-tile"
-                                  style={tileSwatchStyle(def, tileIndex)}
-                                />
-                              ) : (
-                                <span className="editor-brush-cell-empty">
-                                  ·
-                                </span>
-                              )}
-                              <em>{mask}</em>
-                            </div>
-                          );
-                        })}
-                      </div>
-                      <p className="editor-hint editor-hint-small">
-                        4×4 corner preview (TL=1 · TR=2 · BR=4 · BL=8).
-                      </p>
-                    </>
-                  ) : (
-                    <>
-                      <label className="editor-field">
-                        Brush name
-                        <input
-                          value={activeBrush.label}
-                          onChange={(e) =>
-                            renameBrush(activeBrush.id, e.target.value)
-                          }
-                        />
-                      </label>
-                      <p className="editor-hint">
-                        {activeBrush.kind === "grid9"
-                          ? "3×3 edge/corner grid: pick which tile is used depending on which sides are exposed. Click a cell, then choose its tile below."
-                          : "4×4 neighbour grid: pick which tile is used for each connected-neighbour mask (N/E/S/W). Click a cell, then choose its tile below."}
-                      </p>
-                      {activeBrush.kind === "grid16" && (
-                        <>
-                          <p className="editor-hint editor-hint-small">
-                            Layout follows the map: N top, S bottom, W left, E right.
-                          </p>
-                          <p className="editor-hint editor-hint-small">
-                            Cyan edges show which sides connect to another brush
-                            tile. Dotted cells have inner-corner variants.
-                          </p>
-                        </>
-                      )}
-                      <div
-                        className={`editor-brush-grid cols-${
-                          activeBrush.kind === "grid9" ? "3" : "4"
-                        }`}
-                      >
-                        {(activeBrush.kind === "grid9"
-                          ? activeBrush.cells.map((_, idx) => idx)
-                          : GRID16_LAYOUT
-                        ).map((idx) => {
-                          const tileIndex = activeBrush.cells[idx];
-                          const def = TILESETS.find(
-                            (t) => t.source === activeBrush.tileset
-                          );
-                          const role =
-                            activeBrush.kind === "grid9"
-                              ? GRID9_ROLES[idx]
-                              : GRID16_LABELS[idx];
-                          const hasInner =
-                            activeBrush.kind === "grid16" &&
-                            grid16InnerVariants(idx).length > 1;
-                          const title =
-                            activeBrush.kind === "grid9"
-                              ? `Role: ${
-                                  GRID9_ROLE_LABELS[
-                                    GRID9_ROLES[
-                                      idx
-                                    ] as keyof typeof GRID9_ROLE_LABELS
-                                  ]
-                                }${
-                                  tileIndex !== null
-                                    ? ` — tile #${tileIndex}`
-                                    : ""
-                                }`
-                              : `Connected neighbours: ${
-                                  GRID16_LABELS[idx]
-                                }${
-                                  tileIndex !== null
-                                    ? ` — tile #${tileIndex}`
-                                    : ""
-                                }${
-                                  hasInner
-                                    ? " (has inner-corner variants)"
-                                    : ""
-                                }`;
-                          return (
-                            <button
-                              key={idx}
-                              className={`editor-brush-cell${
-                                editGridCell === idx ? " active" : ""
-                              }${hasInner ? " editor-brush-cell-has-inner" : ""}`}
-                              title={title}
-                              onClick={() => {
-                                setEditGridCell(
-                                  editGridCell === idx ? null : idx
-                                );
-                                setEditInnerMask(0);
-                              }}
-                            >
-                              <span className="editor-brush-cell-preview">
-                                {def && tileIndex !== null ? (
-                                  <span
-                                    className="editor-brush-cell-tile"
-                                    style={tileSwatchStyle(def, tileIndex)}
-                                  />
-                                ) : (
-                                  <span className="editor-brush-cell-empty">
-                                    ·
-                                  </span>
-                                )}
-                                {activeBrush.kind === "grid16" && (
-                                  <>
-                                    {idx & 1 ? (
-                                      <span className="editor-brush-link editor-brush-link-n" />
-                                    ) : null}
-                                    {idx & 2 ? (
-                                      <span className="editor-brush-link editor-brush-link-e" />
-                                    ) : null}
-                                    {idx & 4 ? (
-                                      <span className="editor-brush-link editor-brush-link-s" />
-                                    ) : null}
-                                    {idx & 8 ? (
-                                      <span className="editor-brush-link editor-brush-link-w" />
-                                    ) : null}
-                                  </>
-                                )}
-                              </span>
-                              <em>{role}</em>
-                            </button>
-                          );
-                        })}
-                      </div>
-                      {editGridCell !== null &&
-                        (() => {
-                          const editCell = editGridCell;
-                          const def = TILESETS.find(
-                            (t) => t.source === activeBrush.tileset
-                          );
-                          if (!def) return null;
-                          const innerCells =
-                            activeBrush.kind === "grid16"
-                              ? activeBrush.innerCells
-                              : undefined;
-                          const variants =
-                            activeBrush.kind === "grid16"
-                              ? grid16InnerVariants(editCell)
-                              : [];
-                          const selectedTile =
-                            activeBrush.kind === "grid16" && editInnerMask !== 0
-                              ? innerCells?.[`${editCell}:${editInnerMask}`] ??
-                                null
-                              : activeBrush.cells[editCell];
-                          return (
-                            <div className="editor-brush-edit">
-                              {variants.length > 1 && (
-                                <div className="editor-brush-inner">
-                                  <div className="editor-brush-edit-head">
-                                    <span>Inner corner when diagonal empty</span>
-                                  </div>
-                                  <p className="editor-hint editor-hint-small">
-                                    Pick the tile used when the listed diagonal
-                                    cell has no brush tile.
-                                  </p>
-                                  <div className="editor-brush-variants">
-                                    {variants.map((variantMask) => {
-                                      const variantTile =
-                                        variantMask === 0
-                                          ? activeBrush.cells[editCell]
-                                          : innerCells?.[
-                                              `${editCell}:${variantMask}`
-                                            ] ??
-                                            activeBrush.cells[editCell];
-                                      const variantLabel =
-                                        variantMask === 0
-                                          ? "full"
-                                          : grid16CornerLabel(variantMask);
-                                      return (
-                                        <button
-                                          key={variantMask}
-                                          className={`editor-brush-variant${
-                                            editInnerMask === variantMask
-                                              ? " active"
-                                              : ""
-                                          }`}
-                                          title={
-                                            variantMask === 0
-                                              ? "Full corner (no empty diagonal)"
-                                              : `Empty diagonal: ${grid16CornerLabel(
-                                                  variantMask
-                                                )}`
-                                          }
-                                          onClick={() =>
-                                            setEditInnerMask(variantMask)
-                                          }
-                                        >
-                                          <span className="editor-brush-cell-preview">
-                                            {variantTile !== null ? (
-                                              <span
-                                                className="editor-brush-cell-tile"
-                                                style={tileSwatchStyle(
-                                                  def,
-                                                  variantTile
-                                                )}
-                                              />
-                                            ) : (
-                                              <span className="editor-brush-cell-empty">
-                                                ·
-                                              </span>
-                                            )}
-                                          </span>
-                                          <em>{variantLabel}</em>
-                                        </button>
-                                      );
-                                    })}
-                                  </div>
-                                </div>
-                              )}
-                              <div className="editor-brush-edit-head">
-                                <span>
-                                  Tile for{" "}
-                                  <strong>
-                                    {activeBrush.kind === "grid9"
-                                      ? GRID9_ROLES[editCell]
-                                      : `${GRID16_LABELS[editCell]}${
-                                          editInnerMask !== 0
-                                            ? ` · ${grid16CornerLabel(
-                                                editInnerMask
-                                              )} empty`
-                                            : ""
-                                        }`}
-                                  </strong>
-                                </span>
-                                <button
-                                  onClick={() => {
-                                    if (
-                                      activeBrush.kind === "grid16" &&
-                                      editInnerMask !== 0
-                                    ) {
-                                      assignInnerCell(
-                                        activeBrush.id,
-                                        editCell,
-                                        editInnerMask,
-                                        null
-                                      );
-                                    } else {
-                                      assignGridCell(
-                                        activeBrush.id,
-                                        editCell,
-                                        null
-                                      );
-                                    }
-                                  }}
-                                >
-                                  Clear
-                                </button>
-                              </div>
-                              <div className="editor-brush-picker">
-                                {Array.from(
-                                  { length: def.columns * def.rows },
-                                  (_, idx) => idx
-                                ).map((idx) => (
-                                  <button
-                                    key={idx}
-                                    className={`editor-brush-swatch${
-                                      selectedTile === idx ? " active" : ""
-                                    }`}
-                                    title={`Tile #${idx}`}
-                                    onClick={() => {
-                                      if (
-                                        activeBrush.kind === "grid16" &&
-                                        editInnerMask !== 0
-                                      ) {
-                                        assignInnerCell(
-                                          activeBrush.id,
-                                          editCell,
-                                          editInnerMask,
-                                          idx
-                                        );
-                                      } else {
-                                        assignGridCell(
-                                          activeBrush.id,
-                                          editCell,
-                                          idx
-                                        );
-                                      }
-                                    }}
-                                  >
-                                    <span style={tileSwatchStyle(def, idx)} />
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                          );
-                        })()}
-                      <div className="editor-coord-row editor-brush-actions">
-                        {activeBrush.builtin && (
-                          <button
-                            onClick={() => resetGridBrush(activeBrush.id)}
-                          >
-                            Reset grid
-                          </button>
-                        )}
-                        {!activeBrush.builtin && (
-                          <button onClick={() => deleteBrush(activeBrush.id)}>
-                            Delete brush
-                          </button>
-                        )}
-                      </div>
-                    </>
-                  )}
-                </div>
-              )}
-              <div className="editor-brush-new">
-                <label className="editor-field">
-                  New grid brush from
-                  <select
-                    value={newBrushSource}
-                    onChange={(e) => setNewBrushSource(e.target.value)}
-                  >
-                    {TILESETS.map((ts) => (
-                      <option key={ts.source} value={ts.source}>
-                        {ts.source}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <div className="editor-coord-row">
-                  <button onClick={() => addGridBrush("grid16")}>
-                    New 4×4
-                  </button>
-                </div>
-              </div>
-            </SidebarSection>
-          )}
-
-          {(tool === "object" || tool === "select") && (
-            <SidebarSection
-              title="Objects"
-              collapsed={!!collapsedSections.objects}
-              onToggle={() => toggleSection("objects")}
-              action={
-                <button
-                  className="editor-new-object-btn"
-                  onClick={openNewObjectDialog}
-                >
-                  + New object
-                </button>
-              }
-            >
-              <div className="editor-theme-picker">
-                <label className="editor-field">
-                  Theme
-                  <div className="editor-theme-dropdown-row">
-                    <select
-                      value={activeTheme ? activeTheme.id : "all"}
-                      onChange={(e) => setActiveThemeId(e.target.value)}
-                    >
-                      <option value="all">
-                        All objects ({allPlaceables.length})
-                      </option>
-                      {objectThemes.map((theme) => {
-                        const count = theme.objectKeys.filter((key) =>
-                          allPlaceables.some(
-                            (placeable) => placeable.key === key
-                          )
-                        ).length;
-                        return (
-                          <option key={theme.id} value={theme.id}>
-                            {theme.name} ({count})
-                          </option>
-                        );
-                      })}
-                    </select>
-                    <button
-                      type="button"
-                      className="editor-theme-inline-btn"
-                      title="Add new theme"
-                      aria-label="Add new theme"
-                      onClick={openCreateObjectThemeDialog}
-                    >
-                      +
-                    </button>
-                  </div>
-                </label>
-                <div className="editor-coord-row">
-                  <button
-                    onClick={openRenameObjectThemeDialog}
-                    disabled={!activeTheme}
-                  >
-                    Rename
-                  </button>
-                  <button
-                    onClick={openDeleteObjectThemeDialog}
-                    disabled={!activeTheme}
-                  >
-                    Delete
-                  </button>
-                </div>
-                {activeTheme && (
-                  <p className="editor-hint editor-hint-small">
-                    {activeTheme.name}: remove objects with − or add one below.
-                  </p>
-                )}
-              </div>
-              {themePlaceables.length === 0 ? (
-                <p className="editor-hint editor-hint-small">
-                  No objects in this theme yet.
-                </p>
-              ) : (
-                <div className="editor-placeable-list">
-                  {themePlaceables.map((p) => {
-                    const maxDim = Math.max(
-                      p.displayWidth,
-                      p.displayHeight,
-                      1
-                    );
-                    const scale =
-                      maxDim <= 16 ? 2 : Math.min(1, 36 / maxDim);
-                    return (
-                      <div key={p.key} className="editor-placeable-cell">
-                        <button
-                          className={`editor-placeable${
-                            selectedPlaceableKey === p.key ? " active" : ""
-                          }`}
-                          title={p.label}
-                          aria-label={p.label}
-                          draggable
-                          onDragStart={(e) => {
-                            e.dataTransfer.effectAllowed = "copy";
-                            e.dataTransfer.setData(
-                              "application/x-pet-cafe-placeable",
-                              p.key
-                            );
-                            e.dataTransfer.setData("text/plain", p.key);
-                            setSelectedPlaceableKey(p.key);
-                            setTool("object");
-                            setStatus(
-                              `Dragging ${p.label} — drop on the map to place it`
-                            );
-                          }}
-                          onClick={() => {
-                            setSelectedPlaceableKey(p.key);
-                            setTool("object");
-                          }}
-                        >
-                          <span className="editor-placeable-thumb-wrap">
-                            <span
-                              className="editor-placeable-thumb"
-                              style={
-                                p.art
-                                  ? {
-                                      backgroundImage: `url(${p.image})`,
-                                      backgroundSize: "contain",
-                                      backgroundPosition: "center",
-                                      width: p.displayWidth,
-                                      height: p.displayHeight,
-                                      transform: `scale(${scale})`,
-                                    }
-                                  : {
-                                      backgroundImage: `url(${p.image})`,
-                                      backgroundPosition: `-${p.frameX}px -${p.frameY}px`,
-                                      backgroundSize: `${
-                                        (images[p.image]?.naturalWidth ??
-                                          p.frameW) *
-                                        (p.displayWidth / p.frameW)
-                                      }px auto`,
-                                      width: p.displayWidth,
-                                      height: p.displayHeight,
-                                      transform: `scale(${scale})`,
-                                    }
-                              }
-                            />
-                          </span>
-                        </button>
-                        {activeTheme && (
-                          <button
-                            type="button"
-                            className="editor-placeable-remove"
-                            title={`Remove ${p.label} from ${activeTheme.name}`}
-                            aria-label={`Remove ${p.label} from ${activeTheme.name}`}
-                            onClick={() => removeObjectFromTheme(p.key)}
-                          >
-                            −
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-              {activeTheme && (
-                <div className="editor-theme-add">
-                  {objectsNotInTheme.length > 0 ? (
-                    <label className="editor-field">
-                      Add object to theme
-                      <div className="editor-theme-dropdown-row">
-                        <select
-                          value={
-                            objectsNotInTheme.some(
-                              (p) => p.key === pendingThemeObjectKey
-                            )
-                              ? pendingThemeObjectKey
-                              : ""
-                          }
-                          onChange={(e) =>
-                            setPendingThemeObjectKey(e.target.value)
-                          }
-                        >
-                          <option value="">Choose an object…</option>
-                          {objectsNotInTheme.map((p) => (
-                            <option key={p.key} value={p.key}>
-                              {p.label}
-                            </option>
-                          ))}
-                        </select>
-                        <button
-                          type="button"
-                          className="editor-theme-inline-btn"
-                          title="Add object to theme"
-                          aria-label="Add object to theme"
-                          disabled={
-                            !objectsNotInTheme.some(
-                              (p) => p.key === pendingThemeObjectKey
-                            )
-                          }
-                          onClick={() => {
-                            if (!pendingThemeObjectKey) return;
-                            addObjectToTheme(pendingThemeObjectKey);
-                            setPendingThemeObjectKey("");
-                          }}
-                        >
-                          +
-                        </button>
-                      </div>
-                    </label>
-                  ) : (
-                    <p className="editor-hint editor-hint-small">
-                      All objects are in this theme.
-                    </p>
-                  )}
-                </div>
-              )}
-            </SidebarSection>
-          )}
-
-          {selectedObject && (tool === "select" || tool === "object") && (
-            <SidebarSection
-              title="Selected object"
-              collapsed={!!collapsedSections.selectedObject}
-              onToggle={() => toggleSection("selectedObject")}
-            >
-              <label className="editor-field">
-                Name
-                <input
-                  value={selectedObject.name}
-                  onChange={(e) =>
-                    updateSelectedObject({ name: e.target.value })
-                  }
-                />
-              </label>
-              <div className="editor-coord-row">
-                <label className="editor-field">
-                  X
-                  <input
-                    type="number"
-                    value={selectedObject.x}
-                    onChange={(e) =>
-                      updateSelectedObject({ x: Number(e.target.value) })
-                    }
-                  />
-                </label>
-                <label className="editor-field">
-                  Y
-                  <input
-                    type="number"
-                    value={selectedObject.y}
-                    onChange={(e) =>
-                      updateSelectedObject({ y: Number(e.target.value) })
-                    }
-                  />
-                </label>
-              </div>
-              <div className="editor-coord-row">
-                <label className="editor-field">
-                  W
-                  <input
-                    type="number"
-                    value={selectedObject.width}
-                    onChange={(e) =>
-                      updateSelectedObject({ width: Number(e.target.value) })
-                    }
-                  />
-                </label>
-                <label className="editor-field">
-                  H
-                  <input
-                    type="number"
-                    value={selectedObject.height}
-                    onChange={(e) =>
-                      updateSelectedObject({ height: Number(e.target.value) })
-                    }
-                  />
-                </label>
-              </div>
-              <p className="editor-hint">
-                {selectedObject.type}
-                {selectedObject.variant ? ` (${selectedObject.variant})` : ""}
-                {selectedObject.resource ? ` (${selectedObject.resource})` : ""}
-              </p>
-              {selectedObject.type === "NPC" && (
-                <>
-                  <label className="editor-field">
-                    Dialogue override
-                    <input
-                      value={selectedObject.dialogue ?? ""}
-                      onChange={(e) =>
-                        updateSelectedObject({
-                          dialogue: e.target.value || undefined,
-                        })
-                      }
-                    />
-                  </label>
-                  <label className="editor-field">
-                    Quest
-                    <select
-                      value={selectedObject.questId ?? ""}
-                      onChange={(e) =>
-                        updateSelectedObject({
-                          questId: e.target.value || undefined,
-                        })
-                      }
-                    >
-                      <option value="">None</option>
-                      {QUESTS.map((quest) => (
-                        <option key={quest.id} value={quest.id}>
-                          {quest.title} ({quest.id})
-                        </option>
-                      ))}
-                      {selectedObject.questId &&
-                        !QUESTS.some(
-                          (quest) => quest.id === selectedObject.questId
-                        ) && (
-                          <option value={selectedObject.questId}>
-                            {selectedObject.questId} (unknown quest)
-                          </option>
-                        )}
-                    </select>
-                  </label>
-                </>
-              )}
-              {selectedObject.type === "Exit" && (
-                <SidebarSection
-                  title="Portal destination"
-                  className="editor-portal-config"
-                  collapsed={!!collapsedSections.portalDestination}
-                  onToggle={() => toggleSection("portalDestination")}
-                >
-                  <label className="editor-field">
-                    Target map
-                    <select
-                      value={selectedObject.targetMap ?? ""}
-                      onChange={(e) => {
-                        const value = e.target.value;
-                        updateSelectedObject({
-                          targetMap: value || undefined,
-                          targetX: undefined,
-                          targetY: undefined,
-                        });
-                      }}
-                    >
-                      <option value="">None (no portal)</option>
-                      {selectedObject.targetMap && !portalTargetMap && (
-                        <option value={selectedObject.targetMap}>
-                          {selectedObject.targetMap} (missing map)
-                        </option>
-                      )}
-                      {portalMaps.map((entry) => (
-                        <option key={entry.id} value={entry.id}>
-                          {entry.id}
-                          {entry.id === map?.id
-                            ? " (current map)"
-                            : ` (${entry.file})`}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  {selectedObject.targetMap && (
-                    <label className="editor-field">
-                      Destination exit
-                      <select
-                        value={
-                          portalTargetExitIndex >= 0
-                            ? String(portalTargetExitIndex)
-                            : ""
-                        }
-                        onChange={(e) => {
-                          const exit =
-                            portalTargetExits[Number(e.target.value)];
-                          if (!exit) {
-                            updateSelectedObject({
-                              targetX: undefined,
-                              targetY: undefined,
-                            });
-                            return;
-                          }
-                          updateSelectedObject({
-                            targetX: Math.floor(exit.x / TILE) * TILE,
-                            targetY: Math.floor(exit.y / TILE) * TILE,
-                          });
-                        }}
-                      >
-                        <option value="">— select an exit —</option>
-                        {portalTargetExits.map((exit, index) => (
-                          <option key={index} value={index}>
-                            {exit.name || "Exit"} @ (
-                            {Math.floor(exit.x / TILE)},
-                            {Math.floor(exit.y / TILE)})
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                  {!selectedObject.targetMap && (
-                    <p className="editor-hint editor-hint-small">
-                      No portal set. This Exit keeps the old HERO_EXITS event
-                      for level scripts; pick a map to make it load a
-                      destination map and exit.
-                    </p>
-                  )}
-                  {selectedObject.targetMap && (
-                    <p className="editor-hint editor-hint-small">
-                      {portalTargetExits.length === 0
-                        ? `No Exit objects on ${selectedObject.targetMap} yet — place one there first.`
-                        : portalTargetExitIndex < 0
-                        ? "Pick the destination exit the hero should arrive on."
-                        : selectedObject.targetMap === map?.id
-                        ? "Teleports within this map. The hero can re-use the destination exit after stepping off it."
-                        : "Stepping on this exit loads the target map and places the hero on the destination exit."}
-                    </p>
-                  )}
-                </SidebarSection>
-              )}
-              <button onClick={deleteSelectedObject}>
-                Delete selected object
-              </button>
-            </SidebarSection>
-          )}
-
-        </aside>
+        {renderSidebarPanel("left")}
 
         <main className="editor-canvas-wrap">
           {!map && (
@@ -3619,6 +3844,7 @@ export function Editor() {
             />
           )}
         </main>
+        {renderSidebarPanel("right")}
       </div>
     </div>
   );
