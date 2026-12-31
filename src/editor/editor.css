@@ -180,9 +180,9 @@
 }
 
 .editor-placeable-list {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(42px, 1fr));
+  gap: 4px;
 }
 
 .editor-placeable {
@@ -193,22 +193,38 @@
   min-height: 36px;
 }
 
-.editor-placeable-row {
-  display: flex;
-  align-items: stretch;
-  gap: 4px;
-}
-
-.editor-placeable-row .editor-placeable {
-  flex: 1;
+.editor-placeable-cell {
+  position: relative;
   min-width: 0;
 }
 
+.editor-placeable {
+  justify-content: center;
+  width: 100%;
+  height: 44px;
+  min-height: 44px;
+  padding: 2px !important;
+}
+
+.editor-placeable-thumb-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
 .editor-placeable-remove {
-  flex-shrink: 0;
-  padding: 0 7px !important;
-  font-size: 15px;
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 16px;
+  height: 16px;
+  padding: 0 !important;
+  font-size: 12px;
   line-height: 1;
+  z-index: 1;
 }
 
 .editor-theme-picker {

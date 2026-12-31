@@ -3006,55 +3006,70 @@ export function Editor() {
                 </p>
               ) : (
                 <div className="editor-placeable-list">
-                  {themePlaceables.map((p) => (
-                    <div key={p.key} className="editor-placeable-row">
-                      <button
-                        className={`editor-placeable${
-                          selectedPlaceableKey === p.key ? " active" : ""
-                        }`}
-                        onClick={() => {
-                          setSelectedPlaceableKey(p.key);
-                          setTool("object");
-                        }}
-                      >
-                        <span
-                          className="editor-placeable-thumb"
-                          style={
-                            p.art
-                              ? {
-                                  backgroundImage: `url(${p.image})`,
-                                  backgroundSize: "contain",
-                                  backgroundPosition: "center",
-                                  width: p.displayWidth,
-                                  height: p.displayHeight,
-                                }
-                              : {
-                                  backgroundImage: `url(${p.image})`,
-                                  backgroundPosition: `-${p.frameX}px -${p.frameY}px`,
-                                  backgroundSize: `${
-                                    (images[p.image]?.naturalWidth ?? p.frameW) *
-                                    (p.displayWidth / p.frameW)
-                                  }px auto`,
-                                  width: p.displayWidth,
-                                  height: p.displayHeight,
-                                }
-                          }
-                        />
-                        {p.label}
-                      </button>
-                      {activeTheme && (
+                  {themePlaceables.map((p) => {
+                    const maxDim = Math.max(
+                      p.displayWidth,
+                      p.displayHeight,
+                      1
+                    );
+                    const scale =
+                      maxDim <= 16 ? 2 : Math.min(1, 36 / maxDim);
+                    return (
+                      <div key={p.key} className="editor-placeable-cell">
                         <button
-                          type="button"
-                          className="editor-placeable-remove"
-                          title={`Remove ${p.label} from ${activeTheme.name}`}
-                          aria-label={`Remove ${p.label} from ${activeTheme.name}`}
-                          onClick={() => removeObjectFromTheme(p.key)}
+                          className={`editor-placeable${
+                            selectedPlaceableKey === p.key ? " active" : ""
+                          }`}
+                          title={p.label}
+                          aria-label={p.label}
+                          onClick={() => {
+                            setSelectedPlaceableKey(p.key);
+                            setTool("object");
+                          }}
                         >
-                          −
+                          <span className="editor-placeable-thumb-wrap">
+                            <span
+                              className="editor-placeable-thumb"
+                              style={
+                                p.art
+                                  ? {
+                                      backgroundImage: `url(${p.image})`,
+                                      backgroundSize: "contain",
+                                      backgroundPosition: "center",
+                                      width: p.displayWidth,
+                                      height: p.displayHeight,
+                                      transform: `scale(${scale})`,
+                                    }
+                                  : {
+                                      backgroundImage: `url(${p.image})`,
+                                      backgroundPosition: `-${p.frameX}px -${p.frameY}px`,
+                                      backgroundSize: `${
+                                        (images[p.image]?.naturalWidth ??
+                                          p.frameW) *
+                                        (p.displayWidth / p.frameW)
+                                      }px auto`,
+                                      width: p.displayWidth,
+                                      height: p.displayHeight,
+                                      transform: `scale(${scale})`,
+                                    }
+                              }
+                            />
+                          </span>
                         </button>
-                      )}
-                    </div>
-                  ))}
+                        {activeTheme && (
+                          <button
+                            type="button"
+                            className="editor-placeable-remove"
+                            title={`Remove ${p.label} from ${activeTheme.name}`}
+                            aria-label={`Remove ${p.label} from ${activeTheme.name}`}
+                            onClick={() => removeObjectFromTheme(p.key)}
+                          >
+                            −
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
               {activeTheme && (
