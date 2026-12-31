@@ -193,6 +193,32 @@
   min-height: 36px;
 }
 
+.editor-placeable-row {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.editor-placeable-row .editor-placeable {
+  flex: 1;
+  min-width: 0;
+}
+
+.editor-placeable-remove {
+  flex-shrink: 0;
+  padding: 0 7px !important;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.editor-theme-picker {
+  margin-bottom: 6px;
+}
+
+.editor-theme-add {
+  margin-top: 8px;
+}
+
 .editor-placeable-thumb {
   flex-shrink: 0;
   background-repeat: no-repeat;

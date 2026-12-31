@@ -13,6 +13,11 @@ import type { Map, MapObject, MapTileset } from "../levels/types";
 import { fetchMaps, saveMap, type MapFileEntry } from "./api";
 import { fetchArtList, type ArtEntry } from "../designer/api";
 import { loadCustomObjects, persistCustomObjects } from "./customObjects";
+import {
+  loadObjectThemes,
+  persistObjectThemes,
+  type ObjectTheme,
+} from "./objectThemes";
 import { normalizeMapTilesets } from "./normalizeMap";
 import {
   clampMarqueeOffset,
@@ -244,6 +249,9 @@ export function Editor() {
   const [newBrushSource, setNewBrushSource] = useState<string>("grass");
   const [customObjects, setCustomObjects] =
     useState<PlaceableDef[]>(loadCustomObjects);
+  const [objectThemes, setObjectThemes] =
+    useState<ObjectTheme[]>(loadObjectThemes);
+  const [activeThemeId, setActiveThemeId] = useState<string>("all");
   const [artList, setArtList] = useState<ArtEntry[]>([]);
   const [generatorOpen, setGeneratorOpen] = useState(false);
   const [selectedPlaceableKey, setSelectedPlaceableKey] =
@@ -291,6 +299,20 @@ export function Editor() {
   const [dialog, setDialog] = useState<EditorDialog | null>(null);
 
   const allPlaceables = [...PLACEABLES, ...customObjects];
+  const activeTheme =
+    activeThemeId === "all"
+      ? null
+      : objectThemes.find((theme) => theme.id === activeThemeId) ?? null;
+  const themePlaceables = activeTheme
+    ? allPlaceables.filter((placeable) =>
+        activeTheme.objectKeys.includes(placeable.key)
+      )
+    : allPlaceables;
+  const objectsNotInTheme = activeTheme
+    ? allPlaceables.filter(
+        (placeable) => !activeTheme.objectKeys.includes(placeable.key)
+      )
+    : [];
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const baseCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const baseKeyRef = useRef<string>("");
@@ -596,6 +618,97 @@ export function Editor() {
     });
   }
 
+  function saveObjectThemes(next: ObjectTheme[]) {
+    setObjectThemes(next);
+    persistObjectThemes(next);
+  }
+
+  function createObjectTheme() {
+    const name = window.prompt("New object theme name", "New theme")?.trim();
+    if (!name) return;
+    const id = `theme-${Date.now().toString(36)}-${Math.random()
+      .toString(36)
+      .slice(2, 6)}`;
+    const selectedKey = allPlaceables.some(
+      (placeable) => placeable.key === selectedPlaceableKey
+    )
+      ? selectedPlaceableKey
+      : null;
+    const theme: ObjectTheme = {
+      id,
+      name,
+      objectKeys: selectedKey ? [selectedKey] : [],
+    };
+    saveObjectThemes([...objectThemes, theme]);
+    setActiveThemeId(id);
+    setStatus(
+      selectedKey
+        ? `Created theme "${name}" with the selected object`
+        : `Created theme "${name}"`
+    );
+  }
+
+  function renameObjectTheme() {
+    if (!activeTheme) return;
+    const name = window
+      .prompt("Rename object theme", activeTheme.name)
+      ?.trim();
+    if (!name) return;
+    saveObjectThemes(
+      objectThemes.map((theme) =>
+        theme.id === activeTheme.id ? { ...theme, name } : theme
+      )
+    );
+    setStatus(`Renamed theme to "${name}"`);
+  }
+
+  function deleteObjectTheme() {
+    if (!activeTheme) return;
+    if (!window.confirm(`Delete object theme "${activeTheme.name}"?`)) return;
+    saveObjectThemes(
+      objectThemes.filter((theme) => theme.id !== activeTheme.id)
+    );
+    setActiveThemeId("all");
+    setStatus(`Deleted theme "${activeTheme.name}"`);
+  }
+
+  function addObjectToTheme(key: string) {
+    if (!activeTheme || activeTheme.objectKeys.includes(key)) return;
+    const placeable = allPlaceables.find((item) => item.key === key);
+    saveObjectThemes(
+      objectThemes.map((theme) =>
+        theme.id === activeTheme.id
+          ? { ...theme, objectKeys: [...theme.objectKeys, key] }
+          : theme
+      )
+    );
+    setStatus(
+      `Added ${placeable?.label ?? key} to theme "${activeTheme.name}"`
+    );
+  }
+
+  function removeObjectFromTheme(key: string) {
+    if (!activeTheme || !activeTheme.objectKeys.includes(key)) return;
+    const placeable = allPlaceables.find((item) => item.key === key);
+    const remaining = activeTheme.objectKeys.filter((item) => item !== key);
+    saveObjectThemes(
+      objectThemes.map((theme) =>
+        theme.id === activeTheme.id
+          ? { ...theme, objectKeys: remaining }
+          : theme
+      )
+    );
+    if (selectedPlaceableKey === key) {
+      const fallback = allPlaceables.find((item) =>
+        remaining.includes(item.key)
+      );
+      if (fallback) setSelectedPlaceableKey(fallback.key);
+    }
+    setStatus(
+      `Removed ${placeable?.label ?? key} from theme "${activeTheme.name}"`
+    );
+  }
+
   function handleCreateCustomObject() {
     if (!dialog || dialog.kind !== "object") return;
     const artItem = artList.find((entry) => entry.name === dialog.art);
@@ -626,6 +739,18 @@ export function Editor() {
     setCustomObjects(next);
     persistCustomObjects(next);
     setSelectedPlaceableKey(def.key);
+    if (activeTheme) {
+      saveObjectThemes(
+        objectThemes.map((theme) =>
+          theme.id === activeTheme.id
+            ? {
+                ...theme,
+                objectKeys: [...theme.objectKeys, def.key],
+              }
+            : theme
+        )
+      );
+    }
     setTool("object");
     setDialog(null);
     setStatus(
@@ -2660,45 +2785,126 @@ export function Editor() {
                   + New object
                 </button>
               </div>
-              <div className="editor-placeable-list">
-                {allPlaceables.map((p) => (
-                  <button
-                    key={p.key}
-                    className={`editor-placeable${
-                      selectedPlaceableKey === p.key ? " active" : ""
-                    }`}
-                    onClick={() => {
-                      setSelectedPlaceableKey(p.key);
-                      setTool("object");
-                    }}
+              <div className="editor-theme-picker">
+                <label className="editor-field">
+                  Theme
+                  <select
+                    value={activeTheme ? activeTheme.id : "all"}
+                    onChange={(e) => setActiveThemeId(e.target.value)}
                   >
-                    <span
-                      className="editor-placeable-thumb"
-                      style={
-                        p.art
-                          ? {
-                              backgroundImage: `url(${p.image})`,
-                              backgroundSize: "contain",
-                              backgroundPosition: "center",
-                              width: p.displayWidth,
-                              height: p.displayHeight,
-                            }
-                          : {
-                              backgroundImage: `url(${p.image})`,
-                              backgroundPosition: `-${p.frameX}px -${p.frameY}px`,
-                              backgroundSize: `${
-                                (images[p.image]?.naturalWidth ?? p.frameW) *
-                                (p.displayWidth / p.frameW)
-                              }px auto`,
-                              width: p.displayWidth,
-                              height: p.displayHeight,
-                            }
-                      }
-                    />
-                    {p.label}
+                    <option value="all">
+                      All objects ({allPlaceables.length})
+                    </option>
+                    {objectThemes.map((theme) => {
+                      const count = theme.objectKeys.filter((key) =>
+                        allPlaceables.some((placeable) => placeable.key === key)
+                      ).length;
+                      return (
+                        <option key={theme.id} value={theme.id}>
+                          {theme.name} ({count})
+                        </option>
+                      );
+                    })}
+                  </select>
+                </label>
+                <div className="editor-coord-row">
+                  <button onClick={createObjectTheme}>New</button>
+                  <button onClick={renameObjectTheme} disabled={!activeTheme}>
+                    Rename
                   </button>
-                ))}
+                  <button onClick={deleteObjectTheme} disabled={!activeTheme}>
+                    Delete
+                  </button>
+                </div>
+                {activeTheme && (
+                  <p className="editor-hint editor-hint-small">
+                    {activeTheme.name}: remove objects with − or add one below.
+                  </p>
+                )}
               </div>
+              {themePlaceables.length === 0 ? (
+                <p className="editor-hint editor-hint-small">
+                  No objects in this theme yet.
+                </p>
+              ) : (
+                <div className="editor-placeable-list">
+                  {themePlaceables.map((p) => (
+                    <div key={p.key} className="editor-placeable-row">
+                      <button
+                        className={`editor-placeable${
+                          selectedPlaceableKey === p.key ? " active" : ""
+                        }`}
+                        onClick={() => {
+                          setSelectedPlaceableKey(p.key);
+                          setTool("object");
+                        }}
+                      >
+                        <span
+                          className="editor-placeable-thumb"
+                          style={
+                            p.art
+                              ? {
+                                  backgroundImage: `url(${p.image})`,
+                                  backgroundSize: "contain",
+                                  backgroundPosition: "center",
+                                  width: p.displayWidth,
+                                  height: p.displayHeight,
+                                }
+                              : {
+                                  backgroundImage: `url(${p.image})`,
+                                  backgroundPosition: `-${p.frameX}px -${p.frameY}px`,
+                                  backgroundSize: `${
+                                    (images[p.image]?.naturalWidth ?? p.frameW) *
+                                    (p.displayWidth / p.frameW)
+                                  }px auto`,
+                                  width: p.displayWidth,
+                                  height: p.displayHeight,
+                                }
+                          }
+                        />
+                        {p.label}
+                      </button>
+                      {activeTheme && (
+                        <button
+                          type="button"
+                          className="editor-placeable-remove"
+                          title={`Remove ${p.label} from ${activeTheme.name}`}
+                          aria-label={`Remove ${p.label} from ${activeTheme.name}`}
+                          onClick={() => removeObjectFromTheme(p.key)}
+                        >
+                          −
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+              {activeTheme && (
+                <div className="editor-theme-add">
+                  {objectsNotInTheme.length > 0 ? (
+                    <label className="editor-field">
+                      Add object to theme
+                      <select
+                        value=""
+                        onChange={(e) => {
+                          if (e.target.value) addObjectToTheme(e.target.value);
+                        }}
+                      >
+                        <option value="">Choose an object…</option>
+                        {objectsNotInTheme.map((p) => (
+                          <option key={p.key} value={p.key}>
+                            {p.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : (
+                    <p className="editor-hint editor-hint-small">
+                      All objects are in this theme.
+                    </p>
+                  )}
+                </div>
+              )}
             </section>
           )}
 
