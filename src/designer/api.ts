@@ -65,6 +65,18 @@ export async function saveArt(
   return data.item;
 }
 
+export async function saveTilesetTile(
+  image: string,
+  imageDataUrl: string
+): Promise<void> {
+  const res = await fetch("/api/designer/tileset-tile", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ image, imageDataUrl }),
+  });
+  await readJson<{ ok: true }>(res);
+}
+
 export async function fetchPalettes(): Promise<Palette[]> {
   const res = await fetch("/api/designer/palettes", { cache: "no-store" });
   const data = await readJson<{ palettes: Palette[] }>(res);

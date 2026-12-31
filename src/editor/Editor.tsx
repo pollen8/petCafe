@@ -228,6 +228,8 @@ function SidebarSection({
   );
 }
 
+let tilesetImageRevision = "";
+
 function tileSwatchStyle(
   def: TilesetDef,
   tileIndex: number,
@@ -237,8 +239,11 @@ function tileSwatchStyle(
   const row = Math.floor(tileIndex / def.columns);
   const w = def.tilewidth * scale;
   const h = def.tileheight * scale;
+  const imageUrl = tilesetImageRevision
+    ? `${def.image}?v=${encodeURIComponent(tilesetImageRevision)}`
+    : def.image;
   return {
-    backgroundImage: `url(${def.image})`,
+    backgroundImage: `url(${imageUrl})`,
     backgroundPosition: `-${col * w}px -${row * h}px`,
     backgroundSize: `${def.columns * w}px ${def.rows * h}px`,
   };
@@ -363,6 +368,10 @@ export function Editor() {
   const [selectedBrushId, setSelectedBrushId] = useState<string>("grass-patch-16");
   const [editGridCell, setEditGridCell] = useState<number | null>(null);
   const [editInnerMask, setEditInnerMask] = useState<number>(0);
+  const [brushTileClipboard, setBrushTileClipboard] = useState<{
+    tileset: string;
+    tileIndex: number;
+  } | null>(null);
   const [newBrushSource, setNewBrushSource] = useState<string>("grass");
   const [customObjects, setCustomObjects] =
     useState<PlaceableDef[]>(loadCustomObjects);
@@ -618,6 +627,52 @@ export function Editor() {
       });
     return () => {
       cancelled = true;
+    };
+  }, []);
+
+
+  useEffect(() => {
+    let lastRevision = "";
+    try {
+      lastRevision =
+        window.localStorage.getItem("petcafe.tilesetImages.rev") ?? "";
+    } catch {
+      // localStorage unavailable
+    }
+    function refreshTilesetImages() {
+      let revision = "";
+      try {
+        revision =
+          window.localStorage.getItem("petcafe.tilesetImages.rev") ?? "";
+      } catch {
+        // localStorage unavailable
+      }
+      if (!revision || revision === lastRevision) return;
+      lastRevision = revision;
+      tilesetImageRevision = revision;
+      const bust = encodeURIComponent(revision);
+      Promise.all(EDITOR_IMAGES.map((src) => loadImage(`${src}?v=${bust}`)))
+        .then((loaded) => {
+          const record: Record<string, HTMLImageElement> = {};
+          EDITOR_IMAGES.forEach((src, index) => {
+            record[src] = loaded[index];
+          });
+          setImages((prev) => ({ ...prev, ...record }));
+          setImagesVersion((version) => version + 1);
+          setStatus("Reloaded updated tileset images");
+        })
+        .catch((err: unknown) => {
+          setStatus(`Failed to reload tileset images: ${String(err)}`);
+        });
+    }
+    function onStorage(event: StorageEvent) {
+      if (event.key === "petcafe.tilesetImages.rev") refreshTilesetImages();
+    }
+    window.addEventListener("storage", onStorage);
+    window.addEventListener("focus", refreshTilesetImages);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("focus", refreshTilesetImages);
     };
   }, []);
 
@@ -2085,10 +2140,22 @@ export function Editor() {
   }
 
   function openBrushEditor(brushId: string) {
+    const target = findBrush(brushes, brushId);
+    if (!target) return;
     setSelectedBrushId(brushId);
-    setEditGridCell(null);
     setEditInnerMask(0);
+    setEditGridCell(
+      target.kind === "wang" ? null : target.kind === "grid9" ? 4 : 15
+    );
     setDialog({ kind: "brushEdit", brushId });
+  }
+
+  function openTileInDesigner(tilesetSource: string, tileIndex: number) {
+    const params = new URLSearchParams({
+      tileSource: tilesetSource,
+      tileIndex: String(tileIndex),
+    });
+    window.open(`/designer?${params.toString()}`, "_blank", "noopener,noreferrer");
   }
 
   function requestDeleteBrush(brushId: string) {
@@ -2204,6 +2271,79 @@ export function Editor() {
       return next.left === prev.left && next.right === prev.right ? prev : next;
     });
   }, [visibleLeftSections, visibleRightSections]);
+
+  useEffect(() => {
+    if (dialog?.kind !== "brushEdit" || !brushEditTarget) return;
+    function onKeyDown(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT")
+      ) {
+        return;
+      }
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      if (e.code !== "KeyC" && e.code !== "KeyV") return;
+      if (
+        editGridCell === null ||
+        !brushEditTarget ||
+        brushEditTarget.kind === "wang"
+      ) {
+        return;
+      }
+      const currentTile =
+        brushEditTarget.kind === "grid16" && editInnerMask !== 0
+          ? brushEditTarget.innerCells?.[
+              `${editGridCell}:${editInnerMask}`
+            ] ?? brushEditTarget.cells[editGridCell]
+          : brushEditTarget.cells[editGridCell];
+      if (e.code === "KeyC") {
+        if (currentTile === null || currentTile === undefined) return;
+        e.preventDefault();
+        setBrushTileClipboard({
+          tileset: brushEditTarget.tileset,
+          tileIndex: currentTile,
+        });
+        setStatus(`Copied tile #${currentTile}`);
+        return;
+      }
+      if (
+        !brushTileClipboard ||
+        brushTileClipboard.tileset !== brushEditTarget.tileset
+      ) {
+        return;
+      }
+      e.preventDefault();
+      const pastedTile = brushTileClipboard.tileIndex;
+      const nextBrushes = brushes.map((item) => {
+        if (item.id !== brushEditTarget.id || item.kind === "wang") {
+          return item;
+        }
+        if (item.kind === "grid16" && editInnerMask !== 0) {
+          const innerCells = { ...(item.innerCells ?? {}) };
+          innerCells[`${editGridCell}:${editInnerMask}`] = pastedTile;
+          return { ...item, innerCells };
+        }
+        const cells = item.cells.slice();
+        cells[editGridCell] = pastedTile;
+        return { ...item, cells };
+      });
+      setBrushes(nextBrushes);
+      persistBrushDefs(nextBrushes);
+      setStatus(`Pasted tile #${pastedTile}`);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    dialog,
+    brushEditTarget,
+    editGridCell,
+    editInnerMask,
+    brushTileClipboard,
+    brushes,
+  ]);
   const dialogArtItem =
     dialog?.kind === "object"
       ? artList.find((entry) => entry.name === dialog.art) ?? null
@@ -2321,6 +2461,24 @@ export function Editor() {
                       <p className="editor-hint editor-hint-small">
                         4×4 corner preview (TL=1 · TR=2 · BR=4 · BL=8).
                       </p>
+                      {(() => {
+                        const fillIndex = brushPreviewTileIndex(brush);
+                        if (fillIndex === null) return null;
+                        return (
+                          <div className="editor-brush-edit-head">
+                            <span>
+                              Fill tile <strong>#{fillIndex}</strong>
+                            </span>
+                            <button
+                              onClick={() =>
+                                openTileInDesigner(brush.tileset, fillIndex)
+                              }
+                            >
+                              Edit in Designer
+                            </button>
+                          </div>
+                        );
+                      })()}
                     </>
                   ) : (
                     <>
@@ -2539,30 +2697,108 @@ export function Editor() {
                                             : ""
                                         }`}
                                   </strong>
+                                  {selectedTile !== null
+                                    ? ` · tile #${selectedTile}`
+                                    : " · empty"}
                                 </span>
-                                <button
-                                  onClick={() => {
-                                    if (
-                                      brush.kind === "grid16" &&
-                                      editInnerMask !== 0
-                                    ) {
-                                      assignInnerCell(
-                                        brush.id,
-                                        editCell,
-                                        editInnerMask,
-                                        null
-                                      );
-                                    } else {
-                                      assignGridCell(
-                                        brush.id,
-                                        editCell,
-                                        null
-                                      );
+                                <div className="editor-brush-edit-buttons">
+                                  <button
+                                    disabled={selectedTile === null}
+                                    title="Copy this cell's tile"
+                                    onClick={() => {
+                                      if (selectedTile === null) return;
+                                      setBrushTileClipboard({
+                                        tileset: brush.tileset,
+                                        tileIndex: selectedTile,
+                                      });
+                                      setStatus(`Copied tile #${selectedTile}`);
+                                    }}
+                                  >
+                                    Copy tile
+                                  </button>
+                                  <button
+                                    disabled={
+                                      !brushTileClipboard ||
+                                      brushTileClipboard.tileset !==
+                                        brush.tileset
                                     }
-                                  }}
-                                >
-                                  Clear
-                                </button>
+                                    title={
+                                      !brushTileClipboard
+                                        ? "Copy a tile first"
+                                        : brushTileClipboard.tileset !==
+                                            brush.tileset
+                                          ? "Copied tile is from another tileset"
+                                          : `Paste tile #${brushTileClipboard.tileIndex}`
+                                    }
+                                    onClick={() => {
+                                      if (
+                                        !brushTileClipboard ||
+                                        brushTileClipboard.tileset !==
+                                          brush.tileset
+                                      ) {
+                                        return;
+                                      }
+                                      if (
+                                        brush.kind === "grid16" &&
+                                        editInnerMask !== 0
+                                      ) {
+                                        assignInnerCell(
+                                          brush.id,
+                                          editCell,
+                                          editInnerMask,
+                                          brushTileClipboard.tileIndex
+                                        );
+                                      } else {
+                                        assignGridCell(
+                                          brush.id,
+                                          editCell,
+                                          brushTileClipboard.tileIndex
+                                        );
+                                      }
+                                      setStatus(
+                                        `Pasted tile #${brushTileClipboard.tileIndex}`
+                                      );
+                                    }}
+                                  >
+                                    Paste tile
+                                  </button>
+                                  <button
+                                    disabled={selectedTile === null}
+                                    title="Edit this tile in the Designer"
+                                    onClick={() => {
+                                      if (selectedTile === null) return;
+                                      openTileInDesigner(
+                                        brush.tileset,
+                                        selectedTile
+                                      );
+                                    }}
+                                  >
+                                    Edit in Designer
+                                  </button>
+                                  <button
+                                    onClick={() => {
+                                      if (
+                                        brush.kind === "grid16" &&
+                                        editInnerMask !== 0
+                                      ) {
+                                        assignInnerCell(
+                                          brush.id,
+                                          editCell,
+                                          editInnerMask,
+                                          null
+                                        );
+                                      } else {
+                                        assignGridCell(
+                                          brush.id,
+                                          editCell,
+                                          null
+                                        );
+                                      }
+                                    }}
+                                  >
+                                    Clear
+                                  </button>
+                                </div>
                               </div>
                               <div className="editor-brush-picker">
                                 {Array.from(

@@ -6,6 +6,7 @@ import {
   fetchArtList,
   fetchPalettes,
   saveArt,
+  saveTilesetTile,
   updatePalette,
   type ArtEntry,
   type Palette,
@@ -16,6 +17,7 @@ import { AppBrand } from "../ui/AppBrand";
 import { TopRightLogo } from "../ui/TopRightLogo";
 import { FileMenu } from "../ui/FileMenu";
 import { Modal } from "../ui/Modal";
+import { TILESETS, type TilesetDef } from "../levels/catalog";
 
 type Tool =
   | "brush"
@@ -31,6 +33,13 @@ type DesignerDialog =
   | { kind: "open"; name: string }
   | { kind: "saveAs"; name: string };
 type Pixels = (string | null)[];
+type TileEditTarget = {
+  source: string;
+  index: number;
+  tileWidth: number;
+  tileHeight: number;
+  image: string;
+};
 type StrokeState = {
   tool: Tool;
   color: string;
@@ -151,6 +160,37 @@ function buildPngDataUrl(
       if (!color) continue;
       ctx.fillStyle = color;
       ctx.fillRect(x, y, 1, 1);
+    }
+  }
+  return canvas.toDataURL("image/png");
+}
+
+function buildTilesetSheetDataUrl(
+  original: HTMLImageElement,
+  def: TilesetDef,
+  tileIndex: number,
+  pixels: Pixels,
+  width: number,
+  height: number
+): string | null {
+  const canvas = document.createElement("canvas");
+  canvas.width = original.naturalWidth;
+  canvas.height = original.naturalHeight;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(original, 0, 0);
+  const col = tileIndex % def.columns;
+  const row = Math.floor(tileIndex / def.columns);
+  const originX = col * def.tilewidth;
+  const originY = row * def.tileheight;
+  ctx.clearRect(originX, originY, def.tilewidth, def.tileheight);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const color = pixels[y * width + x];
+      if (!color) continue;
+      ctx.fillStyle = color;
+      ctx.fillRect(originX + x, originY + y, 1, 1);
     }
   }
   return canvas.toDataURL("image/png");
@@ -458,6 +498,7 @@ export function Designer() {
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState("Ready");
+  const [tileEdit, setTileEdit] = useState<TileEditTarget | null>(null);
   const [dialog, setDialog] = useState<DesignerDialog | null>(null);
   const [hoverCell, setHoverCell] = useState<{ x: number; y: number } | null>(
     null
@@ -541,6 +582,103 @@ export function Designer() {
       .catch((err: unknown) => {
         if (!cancelled) setStatus(`Art list failed: ${errorMessage(err)}`);
       });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const source = params.get("tileSource");
+    const indexRaw = params.get("tileIndex");
+    if (!source || indexRaw === null) return;
+    const index = Number(indexRaw);
+    const def = TILESETS.find((tileset) => tileset.source === source);
+    if (
+      !def ||
+      !Number.isInteger(index) ||
+      index < 0 ||
+      index >= def.columns * def.rows
+    ) {
+      setStatus(`Unknown tile ${source} #${indexRaw}`);
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    setStatus(`Loading ${source} tile #${index}…`);
+    void (async () => {
+      try {
+        const res = await fetch(`${def.image}?t=${Date.now()}`, {
+          cache: "no-store",
+        });
+        if (!res.ok) throw new Error(`Failed to load ${def.image}`);
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        try {
+          const img = await loadImageUrl(url);
+          if (cancelled) return;
+          const col = index % def.columns;
+          const row = Math.floor(index / def.columns);
+          const tileCanvas = document.createElement("canvas");
+          tileCanvas.width = def.tilewidth;
+          tileCanvas.height = def.tileheight;
+          const tileCtx = tileCanvas.getContext("2d");
+          if (!tileCtx) throw new Error("Could not create canvas context");
+          tileCtx.imageSmoothingEnabled = false;
+          tileCtx.drawImage(
+            img,
+            col * def.tilewidth,
+            row * def.tileheight,
+            def.tilewidth,
+            def.tileheight,
+            0,
+            0,
+            def.tilewidth,
+            def.tileheight
+          );
+          const data = tileCtx.getImageData(
+            0,
+            0,
+            def.tilewidth,
+            def.tileheight
+          ).data;
+          const next = imageDataToPixels(data, def.tilewidth, def.tileheight);
+          pixelsRef.current = next;
+          setPixels(next);
+          setWidth(def.tilewidth);
+          setHeight(def.tileheight);
+          setNewWidth(def.tilewidth);
+          setNewHeight(def.tileheight);
+          setArtName(`${source}-tile-${index}`);
+          setLoadName("");
+          setDirty(false);
+          setTileEdit({
+            source,
+            index,
+            tileWidth: def.tilewidth,
+            tileHeight: def.tileheight,
+            image: def.image,
+          });
+          selectionRef.current = null;
+          setSelection(null);
+          previewSelectionRef.current = null;
+          setPreviewSelection(null);
+          marqueeDragRef.current = null;
+          undoStackRef.current = [];
+          redoStackRef.current = [];
+          setHistoryVersion((v) => v + 1);
+          setStatus(
+            `Editing ${source} tile #${index} — Save writes back to ${def.image}`
+          );
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      } catch (err) {
+        if (!cancelled) setStatus(`Tile load failed: ${errorMessage(err)}`);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
     return () => {
       cancelled = true;
     };
@@ -991,6 +1129,12 @@ export function Designer() {
     setArtName("untitled");
     setLoadName("");
     setDirty(false);
+    if (tileEdit) {
+      setTileEdit(null);
+      if (window.location.search) {
+        window.history.replaceState(null, "", window.location.pathname);
+      }
+    }
     resetHistory();
     setStatus(`New ${w}×${h} canvas`);
     return true;
@@ -1014,6 +1158,12 @@ export function Designer() {
       setArtName(item.name);
       setDirty(false);
       setLoadName(item.name);
+      if (tileEdit) {
+        setTileEdit(null);
+        if (window.location.search) {
+          window.history.replaceState(null, "", window.location.pathname);
+        }
+      }
       const list = await fetchArtList();
       setArtList(list);
       setStatus(`Saved ${item.file} (${item.width}×${item.height})`);
@@ -1029,6 +1179,65 @@ export function Designer() {
   async function handleSaveArt() {
     const name = normalizeArtName(artName) || "untitled";
     await saveArtAs(name);
+  }
+
+  async function handleSaveTile() {
+    if (!tileEdit) return;
+    const def = TILESETS.find((tileset) => tileset.source === tileEdit.source);
+    if (!def) {
+      setStatus(`Tileset ${tileEdit.source} not found`);
+      return;
+    }
+    setSaving(true);
+    setStatus(`Saving ${tileEdit.source} tile #${tileEdit.index}…`);
+    try {
+      const res = await fetch(`${def.image}?t=${Date.now()}`, {
+        cache: "no-store",
+      });
+      if (!res.ok) throw new Error(`Failed to load ${def.image}`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      let img: HTMLImageElement;
+      try {
+        img = await loadImageUrl(url);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+      const dataUrl = buildTilesetSheetDataUrl(
+        img,
+        def,
+        tileEdit.index,
+        pixelsRef.current,
+        tileEdit.tileWidth,
+        tileEdit.tileHeight
+      );
+      if (!dataUrl) throw new Error("Could not encode tileset image");
+      await saveTilesetTile(def.image, dataUrl);
+      setDirty(false);
+      try {
+        window.localStorage.setItem(
+          "petcafe.tilesetImages.rev",
+          String(Date.now())
+        );
+      } catch {
+        // localStorage unavailable; editor can be refreshed manually
+      }
+      setStatus(
+        `Saved ${tileEdit.source} tile #${tileEdit.index} to ${def.image}`
+      );
+    } catch (err) {
+      setStatus(`Tile save failed: ${errorMessage(err)}`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleSaveCurrent() {
+    if (tileEdit) {
+      await handleSaveTile();
+      return;
+    }
+    await handleSaveArt();
   }
 
   async function handleSaveAsConfirm(name: string) {
@@ -1068,6 +1277,12 @@ export function Designer() {
         setArtName(nameInput);
         setDirty(false);
         setLoadName(nameInput);
+        if (tileEdit) {
+          setTileEdit(null);
+          if (window.location.search) {
+            window.history.replaceState(null, "", window.location.pathname);
+          }
+        }
         resetHistory();
         setStatus(`Loaded ${nameInput}.png (${w}×${h})`);
         return true;
@@ -1257,7 +1472,7 @@ export function Designer() {
       if (e.shiftKey) {
         setDialog({ kind: "saveAs", name: artName || "untitled" });
       } else {
-        void handleSaveArt();
+        void handleSaveCurrent();
       }
     }
     window.addEventListener("keydown", handleSaveShortcut);
@@ -1281,10 +1496,10 @@ export function Designer() {
             },
             { divider: true },
             {
-              label: "Save",
+              label: tileEdit ? "Save tile" : "Save",
               shortcut: "Ctrl+S",
               disabled: saving,
-              onSelect: () => void handleSaveArt(),
+              onSelect: () => void handleSaveCurrent(),
             },
             {
               label: "Save As…",
@@ -1300,9 +1515,19 @@ export function Designer() {
         />
         <span
           className="designer-current-file"
-          title={artName ? `${artName}.png` : "untitled"}
+          title={
+            tileEdit
+              ? `${tileEdit.source} tile #${tileEdit.index} — ${tileEdit.image}`
+              : artName
+                ? `${artName}.png`
+                : "untitled"
+          }
         >
-          {artName ? `${artName}.png` : "untitled"}
+          {tileEdit
+            ? `${tileEdit.source} tile #${tileEdit.index}`
+            : artName
+              ? `${artName}.png`
+              : "untitled"}
           {dirty ? " *" : ""}
         </span>
         <span className="designer-sep" />
@@ -1711,8 +1936,9 @@ export function Designer() {
           {hoverCell ? `Cursor: ${hoverCell.x}, ${hoverCell.y}` : "Cursor: —"}
         </span>
         <span className="designer-footer-right">
-          Art files save to public/art · palettes save to
-          designer-data/palettes.json
+          {tileEdit
+            ? `Editing tile #${tileEdit.index} · Save writes to ${tileEdit.image}`
+            : "Art files save to public/art · palettes save to designer-data/palettes.json"}
         </span>
       </footer>
     </div>

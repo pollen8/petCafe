@@ -4,6 +4,9 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin, ViteDevServer } from "vite";
 
 const ART_DIR = path.resolve(process.cwd(), "public/art");
+const PUBLIC_DIR = path.resolve(process.cwd(), "public");
+const TILES_DIR = path.resolve(PUBLIC_DIR, "tiles");
+const HOUSE_SPRITE_FILE = path.resolve(PUBLIC_DIR, "sprites/house.png");
 const PALETTES_FILE = path.resolve(process.cwd(), "designer-data/palettes.json");
 
 type Palette = {
@@ -193,6 +196,18 @@ function paletteIdFromName(name: string, existing: Palette[]): string {
   return id;
 }
 
+function resolveEditableTilesetImage(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const allowed =
+    /^\/tiles\/[a-zA-Z0-9][a-zA-Z0-9/_-]*\.png$/.test(value) ||
+    value === "/sprites/house.png";
+  if (!allowed) return null;
+  const absPath = path.resolve(PUBLIC_DIR, "." + value);
+  if (!absPath.startsWith(PUBLIC_DIR + path.sep)) return null;
+  if (!fs.existsSync(absPath)) return null;
+  return absPath;
+}
+
 export function designerPlugin(): Plugin {
   return {
     name: "petcafe-designer",
@@ -205,6 +220,8 @@ export function designerPlugin(): Plugin {
         return [];
       }
       if (file.startsWith(ART_DIR + path.sep)) return [];
+      if (file.startsWith(TILES_DIR + path.sep)) return [];
+      if (file === HOUSE_SPRITE_FILE) return [];
     },
     configureServer(server: ViteDevServer) {
       server.middlewares.use(async (req, res, next) => {
@@ -297,6 +314,56 @@ export function designerPlugin(): Plugin {
             res.setHeader("Content-Type", "image/png");
             res.setHeader("Cache-Control", "no-store");
             res.end(buffer);
+            return;
+          }
+
+          if (url === "/api/designer/tileset-tile") {
+            if (req.method !== "POST") {
+              sendJson(res, 405, { error: "Method not allowed" });
+              return;
+            }
+            const body = (await readJsonBody(req)) as {
+              image?: unknown;
+              imageDataUrl?: unknown;
+            };
+            const absPath = resolveEditableTilesetImage(body.image);
+            if (!absPath) {
+              sendJson(res, 400, {
+                error: "Invalid or missing tileset image",
+              });
+              return;
+            }
+            if (typeof body.imageDataUrl !== "string") {
+              sendJson(res, 400, { error: "Missing image data" });
+              return;
+            }
+            const png = decodePngDataUrl(body.imageDataUrl);
+            if (!png) {
+              sendJson(res, 400, { error: "Invalid PNG data URL" });
+              return;
+            }
+            if (png.length > 16 * 1024 * 1024) {
+              sendJson(res, 400, { error: "PNG is too large" });
+              return;
+            }
+            const existing = readPngSize(fs.readFileSync(absPath));
+            const nextSize = readPngSize(png);
+            if (
+              nextSize.width !== existing.width ||
+              nextSize.height !== existing.height
+            ) {
+              sendJson(res, 400, {
+                error: "Edited sheet dimensions must match the existing tileset",
+              });
+              return;
+            }
+            fs.writeFileSync(absPath, png);
+            sendJson(res, 200, {
+              ok: true,
+              image: body.image,
+              width: nextSize.width,
+              height: nextSize.height,
+            });
             return;
           }
 

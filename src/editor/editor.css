@@ -697,6 +697,14 @@
   gap: 6px;
   font-size: 11px;
   margin-bottom: 5px;
+  flex-wrap: wrap;
+}
+
+.editor-brush-edit-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
 }
 
 .editor-brush-inner {
@@ -1117,8 +1125,13 @@
   cursor: pointer;
 }
 
-.editor-brush-edit-modal .editor-brush-edit-head button:hover,
+.editor-brush-edit-modal .editor-brush-edit-head button:hover:not(:disabled),
 .editor-brush-edit-modal .editor-coord-row button:hover {
   background: #353c49;
   border-color: #566074;
+}
+
+.editor-brush-edit-modal .editor-brush-edit-head button:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
