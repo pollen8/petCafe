@@ -136,6 +136,25 @@ const LAYER_LABELS: Record<LayerName, string> = {
   foreground: "Foreground (in front of hero)",
 };
 
+const EDITOR_TOOL_DEFS: {
+  id: Tool | "generator";
+  label: string;
+  title: string;
+  shortcut: string;
+  code: string;
+  glyph: string;
+}[] = [
+  { id: "paint", label: "Paint", title: "Paint tile", shortcut: "P", code: "KeyP", glyph: "▦" },
+  { id: "fill", label: "Fill", title: "Fill area", shortcut: "G", code: "KeyG", glyph: "▣" },
+  { id: "brush", label: "Brush", title: "Brush (edges)", shortcut: "B", code: "KeyB", glyph: "✎" },
+  { id: "erase", label: "Erase", title: "Erase", shortcut: "E", code: "KeyE", glyph: "⌫" },
+  { id: "collision", label: "Collision", title: "Collision", shortcut: "C", code: "KeyC", glyph: "■" },
+  { id: "object", label: "Object", title: "Place object", shortcut: "O", code: "KeyO", glyph: "◆" },
+  { id: "select", label: "Select", title: "Select / move", shortcut: "V", code: "KeyV", glyph: "↔" },
+  { id: "marquee", label: "Marquee", title: "Marquee", shortcut: "M", code: "KeyM", glyph: "⬚" },
+  { id: "generator", label: "Generator", title: "Tile generator", shortcut: "T", code: "KeyT", glyph: "⚙" },
+];
+
 type SidebarSectionProps = {
   title: string;
   collapsed: boolean;
@@ -497,6 +516,20 @@ export function Editor() {
         e.preventDefault();
         redoRef.current();
         return;
+      }
+      if (!e.metaKey && !e.ctrlKey && !e.altKey) {
+        const toolShortcut = EDITOR_TOOL_DEFS.find(
+          (item) => item.code === e.code
+        );
+        if (toolShortcut) {
+          e.preventDefault();
+          if (toolShortcut.id === "generator") {
+            setGeneratorOpen(true);
+          } else {
+            setTool(toolShortcut.id);
+          }
+          return;
+        }
       }
       if (e.key === "Delete" || e.key === "Backspace") {
         if (marqueeRef.current) {
@@ -2261,33 +2294,32 @@ export function Editor() {
       case "tool":
         return (
           <SidebarSection title="Tool" {...dragProps}>
-            <div className="editor-tool-row">
-              {(
-                [
-                  ["paint", "Paint tile"],
-                  ["fill", "Fill area"],
-                  ["brush", "Brush (edges)"],
-                  ["erase", "Erase"],
-                  ["collision", "Collision"],
-                  ["object", "Place object"],
-                  ["select", "Select / move"],
-                  ["marquee", "Marquee"],
-                ] as [Tool, string][]
-              ).map(([value, label]) => (
-                <button
-                  key={value}
-                  className={tool === value ? "active" : ""}
-                  onClick={() => setTool(value)}
-                >
-                  {label}
-                </button>
-              ))}
-              <button
-                className={generatorOpen ? "active" : ""}
-                onClick={() => setGeneratorOpen(true)}
-              >
-                Tile generator
-              </button>
+            <div className="editor-tool-grid">
+              {EDITOR_TOOL_DEFS.map((item) => {
+                const active =
+                  item.id === "generator"
+                    ? generatorOpen
+                    : tool === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    className={`editor-tool${active ? " active" : ""}`}
+                    title={`${item.title} (${item.shortcut})`}
+                    onClick={() => {
+                      if (item.id === "generator") setGeneratorOpen(true);
+                      else setTool(item.id);
+                    }}
+                  >
+                    <span className="editor-tool-glyph" aria-hidden="true">
+                      {item.glyph}
+                    </span>
+                    <span className="editor-tool-label">{item.label}</span>
+                    <span className="editor-tool-key" aria-hidden="true">
+                      {item.shortcut}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
             <p className="editor-hint">
               Tip: hold Space and drag any object on the map to move it.

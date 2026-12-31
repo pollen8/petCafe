@@ -153,10 +153,58 @@
   border-color: #3d63dd;
 }
 
-.editor-tool-row {
+.editor-tool-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.editor-sidebar .editor-tool {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 2px 5px;
+  background: transparent;
+  border-color: transparent;
+  color: #aeb6c6;
+  border-radius: 5px;
+}
+
+.editor-sidebar .editor-tool:hover {
+  background: #252a33;
+  border-color: transparent;
+  color: #e2e6ee;
+}
+
+.editor-sidebar .editor-tool.active {
+  background: #2d3442;
+  border-color: #f0a04b;
+  color: #ffffff;
+  box-shadow: inset 2px 0 0 #f0a04b;
+}
+
+.editor-tool-glyph {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.editor-tool-label {
+  font-size: 9px;
+  line-height: 1.2;
+}
+
+.editor-tool-key {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  font-size: 7px;
+  color: #6f788a;
+}
+
+.editor-sidebar .editor-tool.active .editor-tool-key {
+  color: rgba(255, 255, 255, 0.6);
 }
 
 .editor-layer-row {
