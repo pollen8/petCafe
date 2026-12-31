@@ -229,11 +229,20 @@
   line-height: 1.4;
 }
 
-.editor-tileset-tabs {
+.editor-tile-picker {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  align-items: center;
+  gap: 6px;
   margin-bottom: 6px;
+}
+
+.editor-tile-picker select {
+  flex: 1;
+  min-width: 0;
+}
+
+.editor-tile-edit-btn {
+  flex-shrink: 0;
 }
 
 .editor-tile-palette {

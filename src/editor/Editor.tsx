@@ -3045,19 +3045,35 @@ export function Editor() {
       case "tiles":
         return (
           <SidebarSection title="Tiles" {...dragProps}>
-              <div className="editor-tileset-tabs">
-                {TILESETS.map((ts) => (
+              <div className="editor-tile-picker">
+                <select
+                  aria-label="Tile type"
+                  value={selectedSource}
+                  onChange={(e) => {
+                    setSelectedSource(e.target.value);
+                    setSelectedTile(null);
+                  }}
+                >
+                  {TILESETS.map((ts) => (
+                    <option key={ts.source} value={ts.source}>
+                      {ts.source}
+                    </option>
+                  ))}
+                </select>
+                {selectedTile && (
                   <button
-                    key={ts.source}
-                    className={selectedSource === ts.source ? "active" : ""}
-                    onClick={() => {
-                      setSelectedSource(ts.source);
-                      setSelectedTile(null);
-                    }}
+                    className="editor-tile-edit-btn"
+                    onClick={() =>
+                      openTileInDesigner(
+                        selectedTile.source,
+                        selectedTile.localIndex
+                      )
+                    }
+                    title={`Edit ${selectedTile.source} tile #${selectedTile.localIndex} in Designer`}
                   >
-                    {ts.source}
+                    Edit
                   </button>
-                ))}
+                )}
               </div>
               {palette && (
                 <div className="editor-tile-palette">
