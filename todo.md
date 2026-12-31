@@ -20,7 +20,7 @@ Working roadmap derived from comparing PetCafe with open-source and commercial 2
 
 ## Milestone 0 — Safe to build
 
-- [ ] 1. Content schema, stable IDs, referential validation
+- [x] 1. Content schema, stable IDs, referential validation
 **Impact:** Critical · **Complexity:** M
 
 - Separate stable IDs from display names for maps, items, quests, NPCs, dialogue nodes, animations, and audio.
@@ -31,7 +31,7 @@ Working roadmap derived from comparing PetCafe with open-source and commercial 2
 - **First slice:** map + quest validators used by existing server endpoints and editors.
 - **Done when:** creating duplicate IDs, broken references, or invalid dimensions produces a clear error in the authoring UI and fails validation.
 
-- [ ] 2. Serializable `GameState` + save system
+- [x] 2. Serializable `GameState` + save system
 **Impact:** Critical · **Complexity:** M
 
 - Define a plain, versioned `GameState`: current map, hero position/facing, inventory keyed by item ID, quest states, world flags/variables, removed/placed/opened world object IDs, and settings.
@@ -58,15 +58,15 @@ Working roadmap derived from comparing PetCafe with open-source and commercial 2
   - [x] 3.5 Add frame-grid/pivot/tags/events support and migrate animations and audio playback to use it.
 - **Done when:** the game never starts silently with missing assets, and new Designer art appears in the manifest automatically.
 
-- [ ] 4. Headless tests + content lint
+- [x] 4. Headless tests + content lint
 **Impact:** High · **Complexity:** M
 
 - Keep quests, inventory, save migrations, and conditions/actions as pure modules.
 - Add scripted playthrough tests: accept quest → collect items → turn in → save/load.
-- Run content lint in CI for map/quest/art/audio referential integrity.
+- Run tests and content lint in the pre-commit hook (no CI; main is pushed locally).
 - **Touches:** `src/quests/`, `src/objects/Inventory/`, new test setup
 - **First slice:** unit tests for quest turn-in/inventory + a content lint script.
-- **Done when:** CI runs tests and content lint, and regressions in quest or save logic fail the build.
+- **Done when:** the pre-commit hook runs tests, typecheck, and content lint, and regressions in quest or save logic fail the hook/build.
 
 - [ ] 5. Editor workflow parity
 **Impact:** High · **Complexity:** M

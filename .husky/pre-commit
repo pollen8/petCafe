@@ -1,0 +1,4 @@
+npm test
+npm run typecheck
+npm run validate
+npm run lint

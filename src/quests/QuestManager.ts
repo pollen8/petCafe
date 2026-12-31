@@ -1,7 +1,6 @@
 import { playSoundById } from "../audio";
 import { events } from "../Events";
 import { GameObject } from "../GameObject";
-import type { Inventory } from "../objects/Inventory/Inventory";
 import {
   getImageResourceForArt,
   getImageResourceForResourceKey,
@@ -24,17 +23,29 @@ type QuestNotice = {
   remaining: number;
 };
 
+/** Minimal inventory surface needed by quests (keeps quest logic easy to test). */
+export interface QuestInventory {
+  countItemsByIds(itemIds: string[]): number;
+  removeItemsByIds(itemIds: string[], amount: number): boolean;
+  addItem(
+    resource: ResourceState,
+    name: string,
+    count?: number,
+    itemId?: string
+  ): void;
+}
+
 export class QuestManager extends GameObject {
   private readonly defs = new Map<string, QuestDef>(
     QUESTS.map((quest) => [quest.id, quest])
   );
-  private readonly inventory: Inventory;
+  private readonly inventory: QuestInventory;
   private readonly active = new Set<string>();
   private readonly completed = new Set<string>();
   private readonly progressKeys = new Map<string, string>();
   private notice: QuestNotice | null = null;
 
-  constructor(inventory: Inventory) {
+  constructor(inventory: QuestInventory) {
     super({ position: new Vector2(0, 0) });
     this.inventory = inventory;
     events.on("HERO_PICKS_UP_ITEM", this, () => {
