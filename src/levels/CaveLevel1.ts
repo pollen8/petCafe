@@ -48,6 +48,7 @@ export class CaveLevel1 extends Level {
         new OutdoorLevel1({
           // heroPosition: new Vector2(gridCells(4), gridCells(3)),
           map: {
+            schemaVersion: 1,
             id: "outdoor1",
             width: 15,
             height: 15,
@@ -55,6 +56,7 @@ export class CaveLevel1 extends Level {
               background: Array(15 * 15).fill(0),
               objects: [
                 {
+                  id: "obj.outdoor1.hero",
                   name: "Hero",
                   type: "Hero",
                   x: 64,
@@ -66,6 +68,7 @@ export class CaveLevel1 extends Level {
               foreground: Array(15 * 15).fill(0),
               backgroundDecoration: Array(15 * 15).fill(0),
             },
+            spawns: [{ id: "spawn.outdoor1.default", x: 64, y: 32 }],
             collision: [],
             tilesets: [],
           },

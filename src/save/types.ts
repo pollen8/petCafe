@@ -19,6 +19,7 @@ export type SavedQuestState = {
 };
 
 export type GameSnapshot = {
+  schemaVersion: 1;
   version: 1;
   mapId: string;
   hero: {
@@ -28,8 +29,12 @@ export type GameSnapshot = {
   };
   inventory: SavedInventoryItem[];
   quests: SavedQuestState;
-  /** Indices of collected Pickup/Rod objects in the current map. */
-  removedObjects: number[];
-  /** Indices of campfire ArtObjects that already have a cooking pot placed. */
-  placedPots: number[];
+  /** Stable IDs of collected Pickup/Rod objects in the current map. */
+  removedObjectIds?: string[];
+  /** Stable IDs of campfire objects that already have a cooking pot placed. */
+  placedPotIds?: string[];
+  /** Legacy index-based world state kept readable for older saves. */
+  removedObjects?: number[];
+  /** Legacy index-based world state kept readable for older saves. */
+  placedPots?: number[];
 };

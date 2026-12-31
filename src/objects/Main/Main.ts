@@ -76,6 +76,7 @@ export class Main extends GameObject {
     const hero = level?.getHero();
     if (!level || !hero) return null;
     return {
+      schemaVersion: 1,
       version: 1,
       mapId: level.map.id,
       hero: {
@@ -85,8 +86,8 @@ export class Main extends GameObject {
       },
       inventory: this.inventory.getSnapshot(),
       quests: this.questManager.getSnapshot(),
-      removedObjects: level.getRemovedObjectIndices(),
-      placedPots: level.getPlacedCookingPotIndices(),
+      removedObjectIds: level.getRemovedObjectIds(),
+      placedPotIds: level.getPlacedCookingPotIds(),
     };
   }
 
@@ -100,6 +101,8 @@ export class Main extends GameObject {
       heroPosition: new Vector2(snapshot.hero.x, snapshot.hero.y),
     });
     level.restoreWorldState(
+      snapshot.removedObjectIds ?? [],
+      snapshot.placedPotIds ?? [],
       snapshot.removedObjects ?? [],
       snapshot.placedPots ?? []
     );

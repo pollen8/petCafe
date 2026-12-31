@@ -51,9 +51,9 @@ export class Level extends GameObject {
     events.on("HERO_PORTAL", this, (target: ExitPortalTarget) => {
       void this.followPortal(target);
     });
-    this.map.layers.objects.forEach((item, index) => {
+    this.map.layers.objects.forEach((item) => {
       const addMapObject = (gameObject: GameObject) => {
-        gameObject.id = `map-object-${index}`;
+        gameObject.id = item.id;
         this.addChild(gameObject);
       };
       if (item.type === "Hero" && !props.heroPosition) {
@@ -131,14 +131,12 @@ export class Level extends GameObject {
             item.npcId ?? item.variant ?? "npc.knight",
             item.dialogue,
             item.questId,
-            item.art
-              ? {
-                  art: item.art,
-                  name: item.name,
-                  width: item.width || 32,
-                  height: item.height || 32,
-                }
-              : undefined,
+            {
+              ...(item.art ? { art: item.art } : {}),
+              name: item.name,
+              width: item.width || 32,
+              height: item.height || 32,
+            },
             item.dialogueId
           )
         );
@@ -158,53 +156,62 @@ export class Level extends GameObject {
       | undefined;
   }
 
-  public getRemovedObjectIndices(): number[] {
-    const removed: number[] = [];
-    this.map.layers.objects.forEach((item, index) => {
+  public getRemovedObjectIds(): string[] {
+    const removed: string[] = [];
+    this.map.layers.objects.forEach((item) => {
       if (item.type !== "Pickup" && item.type !== "Rod") return;
-      const id = `map-object-${index}`;
-      if (!this.children.some((child) => child.id === id)) {
-        removed.push(index);
+      if (!this.children.some((child) => child.id === item.id)) {
+        removed.push(item.id);
       }
     });
     return removed;
   }
 
-  public getPlacedCookingPotIndices(): number[] {
-    const placed: number[] = [];
-    this.map.layers.objects.forEach((item, index) => {
+  public getPlacedCookingPotIds(): string[] {
+    const placed: string[] = [];
+    this.map.layers.objects.forEach((item) => {
       if (item.type !== "Sprite" || item.art !== "campfire") return;
-      const id = `map-object-${index}`;
       const campfire = this.children.find(
-        (child) => child.id === id && child instanceof ArtObject
+        (child) => child.id === item.id && child instanceof ArtObject
       );
       if (
         campfire instanceof ArtObject &&
         campfire.children.some((child) => child.id === "cooking-pot")
       ) {
-        placed.push(index);
+        placed.push(item.id);
       }
     });
     return placed;
   }
 
-  public restoreWorldState(removedObjects: number[], placedPots: number[]) {
-    const removed = new Set(removedObjects);
-    for (const index of removed) {
-      const child = this.children.find(
-        (candidate) => candidate.id === `map-object-${index}`
-      );
+  public restoreWorldState(
+    removedObjectIds: string[] = [],
+    placedPotIds: string[] = [],
+    legacyRemovedIndices: number[] = [],
+    legacyPlacedPotIndices: number[] = []
+  ) {
+    const removed = new Set(removedObjectIds);
+    for (const index of legacyRemovedIndices) {
+      const object = this.map.layers.objects[index];
+      if (object) removed.add(object.id);
+    }
+    for (const id of removed) {
+      const child = this.children.find((candidate) => candidate.id === id);
       child?.destroy();
     }
-    for (const index of placedPots) {
-      if (removed.has(index)) continue;
+    const placed = new Set(placedPotIds);
+    for (const index of legacyPlacedPotIndices) {
       const object = this.map.layers.objects[index];
+      if (object) placed.add(object.id);
+    }
+    for (const id of placed) {
+      if (removed.has(id)) continue;
+      const object = this.map.layers.objects.find((entry) => entry.id === id);
       if (!object || object.type !== "Sprite" || object.art !== "campfire") {
         continue;
       }
       const campfire = this.children.find(
-        (child) =>
-          child.id === `map-object-${index}` && child instanceof ArtObject
+        (child) => child.id === id && child instanceof ArtObject
       );
       if (
         campfire instanceof ArtObject &&
@@ -221,13 +228,21 @@ export class Level extends GameObject {
   ): { x: number; y: number } | null {
     if (target.spawnId) {
       const spawn = map.spawns.find((entry) => entry.id === target.spawnId);
-      if (spawn) return { x: spawn.x, y: spawn.y };
+      if (spawn) {
+        return {
+          x: gridCells(Math.floor(spawn.x / 16)),
+          y: gridCells(Math.floor(spawn.y / 16)),
+        };
+      }
       console.warn(
         `Spawn "${target.spawnId}" was not found on map "${map.id}"`
       );
     }
     if (typeof target.x === "number" && typeof target.y === "number") {
-      return { x: target.x, y: target.y };
+      return {
+        x: gridCells(Math.floor(target.x / 16)),
+        y: gridCells(Math.floor(target.y / 16)),
+      };
     }
     return null;
   }

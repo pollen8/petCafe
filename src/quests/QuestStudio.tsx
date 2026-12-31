@@ -26,7 +26,6 @@ import type {
   QuestObjectiveDef,
   QuestRewardDef,
 } from "./quests";
-import { QUEST_DOCUMENT } from "./quests";
 import "./quests.css";
 
 type ResourceOption = {

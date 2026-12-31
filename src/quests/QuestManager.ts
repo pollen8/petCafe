@@ -1,3 +1,4 @@
+import { playSoundById } from "../audio";
 import { events } from "../Events";
 import { GameObject } from "../GameObject";
 import type { Inventory } from "../objects/Inventory/Inventory";
@@ -143,6 +144,7 @@ export class QuestManager extends GameObject {
     const progress = this.buildProgress(def);
     this.progressKeys.set(id, this.progressKey(progress));
     this.setNotice(`New quest: ${def.title}`);
+    playSoundById("audio.quest-accepted");
     events.emit("QUEST_ACCEPTED", progress);
     return offerText || def.offerText;
   }
@@ -240,6 +242,7 @@ export class QuestManager extends GameObject {
     this.grantReward(def);
     const completedProgress = this.buildProgress(def);
     this.setNotice(`Quest complete: ${def.title}`, 3200);
+    playSoundById("audio.quest-completed");
     events.emit("QUEST_PROGRESS", completedProgress);
     events.emit("QUEST_COMPLETED", completedProgress);
     return def.turnInText;

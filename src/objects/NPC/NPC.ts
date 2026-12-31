@@ -50,6 +50,34 @@ const VARIANTS: Record<string, NpcVariant> = {
   },
 };
 
+const CUSTOM_NPC_PHRASES = [
+  "Hello there, traveler!",
+  "It's a nice day for an adventure.",
+  "Have you explored the paths nearby?",
+  "I heard something rustling in the distance.",
+  "Safe travels, two-legs.",
+];
+
+type CustomNpcConfig = {
+  art?: string;
+  name?: string;
+  width?: number;
+  height?: number;
+};
+
+function customArtResource(art: string): ResourceState {
+  const image = new Image();
+  const resource: ResourceState = { image, isLoaded: false };
+  image.onload = () => {
+    resource.isLoaded = true;
+  };
+  image.onerror = () => {
+    console.warn(`Custom NPC image failed to load: /art/${art}.png`);
+  };
+  image.src = `/art/${encodeURIComponent(art)}.png`;
+  return resource;
+}
+
 function animationFromId(id: string | undefined): AnimationConfig | undefined {
   const def = getAnimationDef(id);
   if (!def) return undefined;
@@ -92,6 +120,9 @@ export class NPC extends GameObject {
 
     const npcDef = custom?.art ? undefined : getNpcDef(npcId);
     this.npcDef = npcDef;
+    if (!custom?.art && custom?.name?.trim()) {
+      this.customName = custom.name.trim();
+    }
     const customArt = custom?.art ?? npcDef?.art;
     if (customArt) {
       const width = Math.max(1, Math.round(custom?.width ?? npcDef?.width ?? 32));
@@ -150,8 +181,8 @@ export class NPC extends GameObject {
 
   get displayName(): string {
     return (
-      this.npcDef?.name ??
       this.customName ??
+      this.npcDef?.name ??
       this.npcId.replace(/^npc\./, "").replace(/[.-]+/g, " ")
     );
   }

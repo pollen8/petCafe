@@ -61,6 +61,9 @@ function isGameSnapshot(value: unknown): value is GameSnapshot {
   if (!Array.isArray(value.inventory)) return false;
   for (const item of value.inventory) {
     if (!isRecord(item)) return false;
+    if (item.itemId !== undefined && typeof item.itemId !== "string") {
+      return false;
+    }
     if (typeof item.name !== "string") return false;
     if (
       typeof item.count !== "number" ||
@@ -85,8 +88,37 @@ function isGameSnapshot(value: unknown): value is GameSnapshot {
   ) {
     return false;
   }
-  if (!isNumberArray(value.removedObjects)) return false;
-  if (!isNumberArray(value.placedPots)) return false;
+  if (
+    value.schemaVersion !== undefined &&
+    (typeof value.schemaVersion !== "number" ||
+      !Number.isInteger(value.schemaVersion))
+  ) {
+    return false;
+  }
+  if (
+    value.removedObjectIds !== undefined &&
+    !isStringArray(value.removedObjectIds)
+  ) {
+    return false;
+  }
+  if (
+    value.placedPotIds !== undefined &&
+    !isStringArray(value.placedPotIds)
+  ) {
+    return false;
+  }
+  if (
+    value.removedObjects !== undefined &&
+    !isNumberArray(value.removedObjects)
+  ) {
+    return false;
+  }
+  if (
+    value.placedPots !== undefined &&
+    !isNumberArray(value.placedPots)
+  ) {
+    return false;
+  }
   return true;
 }
 
