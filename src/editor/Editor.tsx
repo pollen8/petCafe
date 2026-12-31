@@ -1753,7 +1753,7 @@ export function Editor() {
           </select>
         </label>
         <span className="editor-status">{status}</span>
-        <TopRightLogo href="/" label="Play" title="Open the game" />
+        <TopRightLogo href="/" label="Play" title="Open the game" newTab />
       </header>
 
       {dialog?.kind === "new" && (

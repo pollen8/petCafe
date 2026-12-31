@@ -5,6 +5,7 @@ type TopRightLogoProps = {
   label: string;
   title?: string;
   className?: string;
+  newTab?: boolean;
 };
 
 export function TopRightLogo({
@@ -12,11 +13,14 @@ export function TopRightLogo({
   label,
   title,
   className,
+  newTab = false,
 }: TopRightLogoProps) {
   return (
     <a
       className={`ui-top-right-logo${className ? ` ${className}` : ""}`}
       href={href}
+      target={newTab ? "_blank" : undefined}
+      rel={newTab ? "noopener noreferrer" : undefined}
       title={title ?? label}
       aria-label={title ?? label}
     >

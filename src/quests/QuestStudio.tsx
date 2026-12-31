@@ -707,7 +707,7 @@ export function QuestStudio() {
             ? "Loading quests…"
             : status || (dirty ? "Unsaved changes" : "All changes saved")}
         </span>
-        <TopRightLogo href="/" label="Play" title="Open the game" />
+        <TopRightLogo href="/" label="Play" title="Open the game" newTab />
       </header>
 
       <div className="quests-body">
