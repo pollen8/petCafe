@@ -28,6 +28,13 @@ type Tool =
   | "rect"
   | "marquee";
 type MarqueeShape = "square" | "circle" | "oval";
+type BrushStyle =
+  | "square"
+  | "rounded"
+  | "circle"
+  | "striped"
+  | "dotted"
+  | "spray";
 type DesignerDialog =
   | { kind: "new" }
   | { kind: "open"; name: string }
@@ -50,6 +57,7 @@ type StrokeState = {
   lastX: number;
   lastY: number;
   size: number;
+  style: BrushStyle;
 };
 type MarqueeMask = {
   shape: MarqueeShape;
@@ -85,6 +93,14 @@ type MarqueeDrag =
     };
 
 const BRUSH_SIZES = [1, 2, 3, 4, 6, 8];
+const BRUSH_STYLES: { id: BrushStyle; label: string }[] = [
+  { id: "square", label: "Square" },
+  { id: "rounded", label: "Rounded" },
+  { id: "circle", label: "Circle" },
+  { id: "striped", label: "Striped" },
+  { id: "dotted", label: "Dotted" },
+  { id: "spray", label: "Spray" },
+];
 const MARQUEE_SHAPES: { id: MarqueeShape; label: string }[] = [
   { id: "square", label: "Square" },
   { id: "circle", label: "Circle" },
@@ -233,6 +249,44 @@ function renderArtCanvas(
   }
 }
 
+function brushCellIncluded(
+  style: BrushStyle,
+  size: number,
+  ox: number,
+  oy: number,
+  x: number,
+  y: number
+): boolean {
+  if (size <= 1) return true;
+  if (style === "rounded") {
+    if (size <= 2) return true;
+    const cut = Math.max(1, Math.floor(size / 4));
+    const cornerX = Math.min(ox, size - 1 - ox);
+    const cornerY = Math.min(oy, size - 1 - oy);
+    return cornerX + cornerY >= cut;
+  }
+  if (style === "circle") {
+    const center = (size - 1) / 2;
+    const dx = ox - center;
+    const dy = oy - center;
+    const radius = Math.max(0.5, size / 2 - 0.2);
+    return dx * dx + dy * dy <= radius * radius;
+  }
+  if (style === "striped") {
+    return (x + y) % 3 !== 0;
+  }
+  if (style === "dotted") {
+    return x % 2 === 0 && y % 2 === 0;
+  }
+  if (style === "spray") {
+    const hash =
+      Math.imul(x + 1, 374761393) ^ Math.imul(y + 1, 668265263);
+    const mixed = Math.imul(hash ^ (hash >>> 13), 1274126177);
+    return ((mixed ^ (mixed >>> 16)) >>> 0) % 5 < 2;
+  }
+  return true;
+}
+
 function stampInPlace(
   target: Pixels,
   width: number,
@@ -240,7 +294,8 @@ function stampInPlace(
   cx: number,
   cy: number,
   color: string | null,
-  size: number
+  size: number,
+  style: BrushStyle
 ) {
   const half = Math.floor((size - 1) / 2);
   for (let oy = 0; oy < size; oy++) {
@@ -248,6 +303,7 @@ function stampInPlace(
       const x = cx - half + ox;
       const y = cy - half + oy;
       if (x < 0 || y < 0 || x >= width || y >= height) continue;
+      if (!brushCellIncluded(style, size, ox, oy, x, y)) continue;
       target[y * width + x] = color;
     }
   }
@@ -262,7 +318,8 @@ function applyLine(
   x1: number,
   y1: number,
   color: string | null,
-  size: number
+  size: number,
+  style: BrushStyle
 ): Pixels {
   const next = base.slice();
   let x = x0;
@@ -273,7 +330,7 @@ function applyLine(
   const sy = y0 < y1 ? 1 : -1;
   let err = dx + dy;
   while (true) {
-    stampInPlace(next, width, height, x, y, color, size);
+    stampInPlace(next, width, height, x, y, color, size, style);
     if (x === x1 && y === y1) break;
     const e2 = 2 * err;
     if (e2 >= dy) {
@@ -297,7 +354,8 @@ function applyRect(
   x1: number,
   y1: number,
   color: string | null,
-  size: number
+  size: number,
+  style: BrushStyle
 ): Pixels {
   const next = base.slice();
   const minX = Math.min(x0, x1);
@@ -305,16 +363,16 @@ function applyRect(
   const minY = Math.min(y0, y1);
   const maxY = Math.max(y0, y1);
   if (minX === maxX && minY === maxY) {
-    stampInPlace(next, width, height, minX, minY, color, size);
+    stampInPlace(next, width, height, minX, minY, color, size, style);
     return next;
   }
   for (let x = minX; x <= maxX; x++) {
-    stampInPlace(next, width, height, x, minY, color, size);
-    stampInPlace(next, width, height, x, maxY, color, size);
+    stampInPlace(next, width, height, x, minY, color, size, style);
+    stampInPlace(next, width, height, x, maxY, color, size, style);
   }
   for (let y = minY + 1; y < maxY; y++) {
-    stampInPlace(next, width, height, minX, y, color, size);
-    stampInPlace(next, width, height, maxX, y, color, size);
+    stampInPlace(next, width, height, minX, y, color, size, style);
+    stampInPlace(next, width, height, maxX, y, color, size, style);
   }
   return next;
 }
@@ -483,6 +541,7 @@ export function Designer() {
   );
   const [tool, setTool] = useState<Tool>("brush");
   const [brushSize, setBrushSize] = useState(1);
+  const [brushStyle, setBrushStyle] = useState<BrushStyle>("square");
   const [zoom, setZoom] = useState(12);
   const [showGrid, setShowGrid] = useState(true);
   const [activeColor, setActiveColor] = useState("#ffccaa");
@@ -978,6 +1037,7 @@ export function Designer() {
       lastX: cell.x,
       lastY: cell.y,
       size: brushSize,
+      style: brushStyle,
     };
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -987,10 +1047,43 @@ export function Designer() {
     const color = erase ? null : activeColor;
     const next =
       tool === "line"
-        ? applyLine(base, width, height, cell.x, cell.y, cell.x, cell.y, color, brushSize)
+        ? applyLine(
+            base,
+            width,
+            height,
+            cell.x,
+            cell.y,
+            cell.x,
+            cell.y,
+            color,
+            brushSize,
+            brushStyle
+          )
         : tool === "rect"
-        ? applyRect(base, width, height, cell.x, cell.y, cell.x, cell.y, color, brushSize)
-        : applyLine(base, width, height, cell.x, cell.y, cell.x, cell.y, color, brushSize);
+        ? applyRect(
+            base,
+            width,
+            height,
+            cell.x,
+            cell.y,
+            cell.x,
+            cell.y,
+            color,
+            brushSize,
+            brushStyle
+          )
+        : applyLine(
+            base,
+            width,
+            height,
+            cell.x,
+            cell.y,
+            cell.x,
+            cell.y,
+            color,
+            brushSize,
+            brushStyle
+          );
     commitPixels(next);
   }
 
@@ -1054,7 +1147,8 @@ export function Designer() {
         cell.x,
         cell.y,
         color,
-        stroke.size
+        stroke.size,
+        stroke.style
       );
     } else if (stroke.tool === "rect") {
       next = applyRect(
@@ -1066,7 +1160,8 @@ export function Designer() {
         cell.x,
         cell.y,
         color,
-        stroke.size
+        stroke.size,
+        stroke.style
       );
     } else {
       next = applyLine(
@@ -1078,7 +1173,8 @@ export function Designer() {
         cell.x,
         cell.y,
         color,
-        stroke.size
+        stroke.size,
+        stroke.style
       );
     }
     commitPixels(next);
@@ -1479,22 +1575,26 @@ export function Designer() {
     return () => window.removeEventListener("keydown", handleSaveShortcut);
   });
 
+  const brushStyleLabel =
+    BRUSH_STYLES.find((style) => style.id === brushStyle)?.label ?? "Square";
   const brushCursor = (() => {
     if (tool !== "brush" || !hoverCell) return null;
     const half = Math.floor((brushSize - 1) / 2);
     const startX = hoverCell.x - half;
     const startY = hoverCell.y - half;
-    const leftCells = Math.max(0, startX);
-    const topCells = Math.max(0, startY);
-    const rightCells = Math.min(width, startX + brushSize);
-    const bottomCells = Math.min(height, startY + brushSize);
-    if (rightCells <= leftCells || bottomCells <= topCells) return null;
-    return {
-      left: leftCells * zoom,
-      top: topCells * zoom,
-      width: (rightCells - leftCells) * zoom,
-      height: (bottomCells - topCells) * zoom,
-    };
+    const cells: { x: number; y: number }[] = [];
+    for (let oy = 0; oy < brushSize; oy++) {
+      for (let ox = 0; ox < brushSize; ox++) {
+        const x = startX + ox;
+        const y = startY + oy;
+        if (x < 0 || y < 0 || x >= width || y >= height) continue;
+        if (!brushCellIncluded(brushStyle, brushSize, ox, oy, x, y)) {
+          continue;
+        }
+        cells.push({ x, y });
+      }
+    }
+    return cells.length > 0 ? cells : null;
   })();
 
   return (
@@ -1782,21 +1882,43 @@ export function Designer() {
               ))}
             </div>
           ) : (
-            <div className="designer-sizes">
-              <span className="designer-side-label">Size</span>
-              {BRUSH_SIZES.map((size) => (
-                <button
-                  key={size}
-                  className={`designer-size-btn ${
-                    brushSize === size ? "active" : ""
-                  }`}
-                  onClick={() => setBrushSize(size)}
-                  title={`Brush size ${size}`}
-                >
-                  {size}
-                </button>
-              ))}
-            </div>
+            <>
+              <div className="designer-sizes">
+                <span className="designer-side-label">Size</span>
+                {BRUSH_SIZES.map((size) => (
+                  <button
+                    key={size}
+                    className={`designer-size-btn ${
+                      brushSize === size ? "active" : ""
+                    }`}
+                    onClick={() => setBrushSize(size)}
+                    title={`Brush size ${size}`}
+                  >
+                    {size}
+                  </button>
+                ))}
+              </div>
+              {tool !== "fill" && tool !== "dropper" && (
+                <div className="designer-styles">
+                  <span className="designer-side-label">Style</span>
+                  {BRUSH_STYLES.map((style) => (
+                    <button
+                      key={style.id}
+                      className={`designer-style-btn ${
+                        brushStyle === style.id ? "active" : ""
+                      }`}
+                      onClick={() => {
+                        setBrushStyle(style.id);
+                        setStatus(`${style.label} brush style`);
+                      }}
+                      title={`${style.label} brush style`}
+                    >
+                      {style.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
           )}
         </aside>
 
@@ -1820,13 +1942,20 @@ export function Designer() {
               }}
               onContextMenu={(e) => e.preventDefault()}
             />
-            {brushCursor && (
-              <div
-                className="designer-brush-cursor"
-                style={brushCursor}
-                aria-hidden="true"
-              />
-            )}
+            {brushCursor &&
+              brushCursor.map((cell) => (
+                <div
+                  key={`${cell.x}-${cell.y}`}
+                  className="designer-brush-cursor-cell"
+                  style={{
+                    left: cell.x * zoom,
+                    top: cell.y * zoom,
+                    width: zoom,
+                    height: zoom,
+                  }}
+                  aria-hidden="true"
+                />
+              ))}
           </div>
         </main>
 
@@ -1958,7 +2087,9 @@ export function Designer() {
           {width} × {height}px
         </span>
         <span>Tool: {tool}</span>
-        <span>Brush: {brushSize}px</span>
+        <span>
+          Brush: {brushStyleLabel} {brushSize}px
+        </span>
         <span>
           {hoverCell ? `Cursor: ${hoverCell.x}, ${hoverCell.y}` : "Cursor: —"}
         </span>
