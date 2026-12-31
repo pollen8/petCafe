@@ -252,6 +252,7 @@ export function Editor() {
   const [objectThemes, setObjectThemes] =
     useState<ObjectTheme[]>(loadObjectThemes);
   const [activeThemeId, setActiveThemeId] = useState<string>("all");
+  const [pendingThemeObjectKey, setPendingThemeObjectKey] = useState("");
   const [artList, setArtList] = useState<ArtEntry[]>([]);
   const [generatorOpen, setGeneratorOpen] = useState(false);
   const [selectedPlaceableKey, setSelectedPlaceableKey] =
@@ -418,6 +419,10 @@ export function Editor() {
       window.removeEventListener("blur", onBlur);
     };
   }, []);
+
+  useEffect(() => {
+    setPendingThemeObjectKey("");
+  }, [activeThemeId]);
 
   const isDirty = map !== null && JSON.stringify(map) !== savedSnapshot;
 
@@ -2788,27 +2793,39 @@ export function Editor() {
               <div className="editor-theme-picker">
                 <label className="editor-field">
                   Theme
-                  <select
-                    value={activeTheme ? activeTheme.id : "all"}
-                    onChange={(e) => setActiveThemeId(e.target.value)}
-                  >
-                    <option value="all">
-                      All objects ({allPlaceables.length})
-                    </option>
-                    {objectThemes.map((theme) => {
-                      const count = theme.objectKeys.filter((key) =>
-                        allPlaceables.some((placeable) => placeable.key === key)
-                      ).length;
-                      return (
-                        <option key={theme.id} value={theme.id}>
-                          {theme.name} ({count})
-                        </option>
-                      );
-                    })}
-                  </select>
+                  <div className="editor-theme-dropdown-row">
+                    <select
+                      value={activeTheme ? activeTheme.id : "all"}
+                      onChange={(e) => setActiveThemeId(e.target.value)}
+                    >
+                      <option value="all">
+                        All objects ({allPlaceables.length})
+                      </option>
+                      {objectThemes.map((theme) => {
+                        const count = theme.objectKeys.filter((key) =>
+                          allPlaceables.some(
+                            (placeable) => placeable.key === key
+                          )
+                        ).length;
+                        return (
+                          <option key={theme.id} value={theme.id}>
+                            {theme.name} ({count})
+                          </option>
+                        );
+                      })}
+                    </select>
+                    <button
+                      type="button"
+                      className="editor-theme-inline-btn"
+                      title="Add new theme"
+                      aria-label="Add new theme"
+                      onClick={createObjectTheme}
+                    >
+                      + Add
+                    </button>
+                  </div>
                 </label>
                 <div className="editor-coord-row">
-                  <button onClick={createObjectTheme}>New</button>
                   <button onClick={renameObjectTheme} disabled={!activeTheme}>
                     Rename
                   </button>
@@ -2884,19 +2901,43 @@ export function Editor() {
                   {objectsNotInTheme.length > 0 ? (
                     <label className="editor-field">
                       Add object to theme
-                      <select
-                        value=""
-                        onChange={(e) => {
-                          if (e.target.value) addObjectToTheme(e.target.value);
-                        }}
-                      >
-                        <option value="">Choose an object…</option>
-                        {objectsNotInTheme.map((p) => (
-                          <option key={p.key} value={p.key}>
-                            {p.label}
-                          </option>
-                        ))}
-                      </select>
+                      <div className="editor-theme-dropdown-row">
+                        <select
+                          value={
+                            objectsNotInTheme.some(
+                              (p) => p.key === pendingThemeObjectKey
+                            )
+                              ? pendingThemeObjectKey
+                              : ""
+                          }
+                          onChange={(e) =>
+                            setPendingThemeObjectKey(e.target.value)
+                          }
+                        >
+                          <option value="">Choose an object…</option>
+                          {objectsNotInTheme.map((p) => (
+                            <option key={p.key} value={p.key}>
+                              {p.label}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          className="editor-theme-inline-btn"
+                          disabled={
+                            !objectsNotInTheme.some(
+                              (p) => p.key === pendingThemeObjectKey
+                            )
+                          }
+                          onClick={() => {
+                            if (!pendingThemeObjectKey) return;
+                            addObjectToTheme(pendingThemeObjectKey);
+                            setPendingThemeObjectKey("");
+                          }}
+                        >
+                          Add
+                        </button>
+                      </div>
                     </label>
                   ) : (
                     <p className="editor-hint editor-hint-small">
