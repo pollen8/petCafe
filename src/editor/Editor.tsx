@@ -313,6 +313,8 @@ export function Editor() {
     dx: number;
     dy: number;
   } | null>(null);
+  const spaceHeldRef = useRef(false);
+  const [spaceHeld, setSpaceHeld] = useState(false);
   const undoStackRef = useRef<HistorySnapshot[]>([]);
   const redoStackRef = useRef<HistorySnapshot[]>([]);
   const dragHistoryRef = useRef<HistorySnapshot | null>(null);
@@ -342,6 +344,14 @@ export function Editor() {
         return;
       }
       if (typing) return;
+      if (e.code === "Space" || e.key === " ") {
+        e.preventDefault();
+        if (!spaceHeldRef.current) {
+          spaceHeldRef.current = true;
+          setSpaceHeld(true);
+        }
+        return;
+      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
         if (e.shiftKey) redoRef.current();
@@ -367,8 +377,24 @@ export function Editor() {
         if (marqueeRef.current) clearMarqueeRef.current();
       }
     };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === "Space" || e.key === " ") {
+        spaceHeldRef.current = false;
+        setSpaceHeld(false);
+      }
+    };
+    const onBlur = () => {
+      spaceHeldRef.current = false;
+      setSpaceHeld(false);
+    };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+    };
   }, []);
 
   const isDirty = map !== null && JSON.stringify(map) !== savedSnapshot;
@@ -1155,6 +1181,23 @@ export function Editor() {
     e.currentTarget.setPointerCapture(e.pointerId);
     dragHistoryRef.current = null;
     const { cx, cy, px, py } = cell;
+
+    if (spaceHeldRef.current) {
+      if (e.button !== 0) return;
+      const hit = objectIndexAt(map, px, py);
+      if (hit !== null) {
+        const obj = map.layers.objects[hit];
+        const anchor = objectAnchor(obj);
+        setSelectedObjectIndex(hit);
+        dragObjectRef.current = {
+          index: hit,
+          dx: px - anchor.x,
+          dy: py - anchor.y,
+        };
+        dragHistoryRef.current = captureSnapshot();
+      }
+      return;
+    }
 
     if (tool === "marquee") {
       setSelectedObjectIndex(null);
@@ -2020,6 +2063,9 @@ export function Editor() {
                 </button>
               ))}
             </div>
+            <p className="editor-hint">
+              Tip: hold Space and drag any object on the map to move it.
+            </p>
           </section>
 
           <section>
@@ -2893,7 +2939,11 @@ export function Editor() {
               onContextMenu={(e) => e.preventDefault()}
               style={{
                 imageRendering: "pixelated",
-                cursor: tool === "marquee" ? "crosshair" : "default",
+                cursor: spaceHeld
+                  ? "grab"
+                  : tool === "marquee"
+                    ? "crosshair"
+                    : "default",
               }}
             />
           )}
