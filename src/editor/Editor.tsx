@@ -488,6 +488,8 @@ export function Editor() {
   const [layer, setLayer] = useState<LayerName>("background");
   const [selectedSource, setSelectedSource] = useState<string>("grass");
   const [selectedTile, setSelectedTile] = useState<SelectedTile | null>(null);
+  const [fillTiles, setFillTiles] = useState<SelectedTile[]>([]);
+  const contextToggleRef = useRef<{ key: string; at: number } | null>(null);
   const [brushes, setBrushes] = useState<BrushDef[]>(loadBrushDefs);
   const [selectedBrushId, setSelectedBrushId] = useState<string>("grass-patch-16");
   const [editGridCell, setEditGridCell] = useState<number | null>(null);
@@ -827,10 +829,18 @@ export function Editor() {
       baseCanvasRef.current = renderBase({ map, zoom, images, show });
       baseKeyRef.current = baseRenderKey;
     }
-    let previewTile: SelectedTile | null =
-      (tool === "paint" || tool === "fill") && selectedTile
-        ? { source: selectedTile.source, localIndex: selectedTile.localIndex }
-        : null;
+    const previewSelection =
+      tool === "paint"
+        ? selectedTile
+        : tool === "fill"
+          ? selectedTile ?? fillTiles[0] ?? null
+          : null;
+    let previewTile: SelectedTile | null = previewSelection
+      ? {
+          source: previewSelection.source,
+          localIndex: previewSelection.localIndex,
+        }
+      : null;
     if (tool === "brush" && hoverCell && activeBrush) {
       const localIndex = previewBrushTile(
         map,
@@ -874,6 +884,7 @@ export function Editor() {
     selectedObjectIndex,
     hoverCell,
     selectedTile,
+    fillTiles,
     tool,
     selectedPlaceableKey,
     customObjects,
@@ -1476,17 +1487,99 @@ export function Editor() {
     });
   }
 
+  function toggleFillSelection(tile: SelectedTile) {
+    setTool("fill");
+    const primary =
+      selectedTile?.source === tile.source &&
+      selectedTile.localIndex === tile.localIndex;
+    const existingIndex = fillTiles.findIndex(
+      (entry) =>
+        entry.source === tile.source && entry.localIndex === tile.localIndex
+    );
+    if (existingIndex >= 0) {
+      const next = fillTiles.filter(
+        (_, index) => index !== existingIndex
+      );
+      setFillTiles(next);
+      if (primary) {
+        setSelectedTile(next.length > 0 ? next[next.length - 1] : null);
+      } else if (!selectedTile && next.length > 0) {
+        setSelectedTile(next[next.length - 1]);
+      }
+      setStatus(
+        next.length > 0
+          ? `Removed ${tile.source} #${tile.localIndex} from fill selection (${next.length} selected)`
+          : "Fill selection cleared"
+      );
+      return;
+    }
+    const next = [...fillTiles, tile];
+    setFillTiles(next);
+    setSelectedTile(tile);
+    setStatus(
+      `Added ${tile.source} #${tile.localIndex} to fill selection (${next.length} selected)`
+    );
+  }
+
+  function handleTilePaletteClick(tile: SelectedTile, additive: boolean) {
+    if (!additive) {
+      setSelectedTile(tile);
+      setFillTiles([tile]);
+      if (tool !== "fill") setTool("paint");
+      return;
+    }
+    const key = `${tile.source}:${tile.localIndex}`;
+    const recent = contextToggleRef.current;
+    if (recent && recent.key === key && Date.now() - recent.at < 500) {
+      contextToggleRef.current = null;
+      return;
+    }
+    toggleFillSelection(tile);
+  }
+
+  function handleTilePaletteContextMenu(
+    event: React.MouseEvent<HTMLButtonElement>,
+    tile: SelectedTile
+  ) {
+    if (!(event.ctrlKey || event.metaKey) || event.button !== 0) return;
+    event.preventDefault();
+    contextToggleRef.current = {
+      key: `${tile.source}:${tile.localIndex}`,
+      at: Date.now(),
+    };
+    toggleFillSelection(tile);
+  }
+
   function fillAt(cx: number, cy: number, erase: boolean) {
     if (!map) return;
-    const tile = selectedTile;
-    if (!erase && !tile) {
+    const requestedTiles = erase
+      ? []
+      : fillTiles.length > 0
+        ? fillTiles
+        : selectedTile
+          ? [selectedTile]
+          : [];
+    const uniqueTiles: SelectedTile[] = [];
+    for (const tile of requestedTiles) {
+      if (
+        !uniqueTiles.some(
+          (entry) =>
+            entry.source === tile.source &&
+            entry.localIndex === tile.localIndex
+        )
+      ) {
+        uniqueTiles.push(tile);
+      }
+    }
+    const resolvedTiles: Array<{ tile: SelectedTile; def: TilesetDef }> = [];
+    for (const tile of uniqueTiles) {
+      const def = TILESETS.find((entry) => entry.source === tile.source);
+      if (def) resolvedTiles.push({ tile, def });
+    }
+    if (!erase && resolvedTiles.length === 0) {
       setStatus("Pick a tile before filling an area");
       return;
     }
-    const def = tile
-      ? TILESETS.find((t) => t.source === tile.source) ?? null
-      : null;
-    if (!erase && (!tile || !def)) return;
 
     const width = map.width;
     const height = map.height;
@@ -1504,25 +1597,53 @@ export function Editor() {
     const startIndex = cy * width + cx;
     const startValue = layerArr[startIndex];
 
-    const existingTs = tile
-      ? findTilesetBySource(map.tilesets, tile.source)
-      : undefined;
-    let fillValue = 0;
-    if (!erase && tile && def) {
-      const firstgid =
-        existingTs?.firstgid ??
-        map.tilesets.reduce(
-          (max, t) => Math.max(max, t.firstgid + t.tilecount),
-          1
-        );
-      fillValue = firstgid + tile.localIndex;
-    }
-    if (startValue === fillValue) {
-      setStatus(
-        erase
-          ? "Area is already empty"
-          : "Area is already filled with this tile"
+    const firstgidBySource = new Map<string, number>();
+    const newTilesets: MapTileset[] = [];
+    if (!erase) {
+      let nextGid = map.tilesets.reduce(
+        (max, ts) => Math.max(max, ts.firstgid + ts.tilecount),
+        1
       );
+      const defsBySource = new Map<string, TilesetDef>();
+      for (const { tile, def } of resolvedTiles) {
+        if (!defsBySource.has(tile.source)) {
+          defsBySource.set(tile.source, def);
+        }
+      }
+      for (const [source, def] of defsBySource) {
+        const existingTs = findTilesetBySource(map.tilesets, source);
+        if (existingTs) {
+          firstgidBySource.set(source, existingTs.firstgid);
+          continue;
+        }
+        firstgidBySource.set(source, nextGid);
+        newTilesets.push({
+          source: def.source,
+          firstgid: nextGid,
+          tilewidth: def.tilewidth,
+          tileheight: def.tileheight,
+          tilecount: def.columns * def.rows,
+          columns: def.columns,
+        });
+        nextGid += def.columns * def.rows;
+      }
+    }
+
+    const fillValues = resolvedTiles.map(
+      ({ tile }) =>
+        (firstgidBySource.get(tile.source) ?? 1) + tile.localIndex
+    );
+    const uniqueFillValues = [...new Set(fillValues)];
+    if (erase && startValue === 0) {
+      setStatus("Area is already empty");
+      return;
+    }
+    if (
+      !erase &&
+      uniqueFillValues.length === 1 &&
+      startValue === uniqueFillValues[0]
+    ) {
+      setStatus("Area is already filled with this tile");
       return;
     }
 
@@ -1566,6 +1687,13 @@ export function Editor() {
     }
     if (filled.length === 0) return;
 
+    const fillAssignments = erase
+      ? []
+      : filled.map(
+          () =>
+            fillValues[Math.floor(Math.random() * fillValues.length)]
+        );
+
     const maskKeysToClear: string[] = [];
     const affectedKeys = new Set<string>();
     for (const index of filled) {
@@ -1600,29 +1728,23 @@ export function Editor() {
     setMap((prev) => {
       if (!prev) return prev;
       let next = prev;
-      if (!erase && tile && def && !findTilesetBySource(next.tilesets, tile.source)) {
-        const nextGid = next.tilesets.reduce(
-          (max, t) => Math.max(max, t.firstgid + t.tilecount),
-          1
-        );
-        const ts: MapTileset = {
-          source: def.source,
-          firstgid: nextGid,
-          tilewidth: def.tilewidth,
-          tileheight: def.tileheight,
-          tilecount: def.columns * def.rows,
-          columns: def.columns,
-        };
+      if (!erase && newTilesets.length > 0) {
         next = {
           ...next,
-          tilesets: [...next.tilesets, ts].sort(
+          tilesets: [...next.tilesets, ...newTilesets].sort(
             (a, b) => b.firstgid - a.firstgid
           ),
         };
       }
       const nextLayers = { ...next.layers };
       const arr = [...nextLayers[layer]];
-      for (const index of filled) arr[index] = fillValue;
+      if (erase) {
+        for (const index of filled) arr[index] = 0;
+      } else {
+        for (let i = 0; i < filled.length; i++) {
+          arr[filled[i]] = fillAssignments[i];
+        }
+      }
       nextLayers[layer] = arr;
       next = { ...next, layers: nextLayers };
       if (affected.length > 0) {
@@ -1639,11 +1761,17 @@ export function Editor() {
     });
 
     const countLabel = `${filled.length} tile${filled.length === 1 ? "" : "s"}`;
-    setStatus(
-      erase
-        ? `Cleared ${countLabel}`
-        : `Filled ${countLabel} with ${tile!.source} #${tile!.localIndex}`
-    );
+    if (erase) {
+      setStatus(`Cleared ${countLabel}`);
+    } else if (resolvedTiles.length === 1) {
+      setStatus(
+        `Filled ${countLabel} with ${resolvedTiles[0].tile.source} #${resolvedTiles[0].tile.localIndex}`
+      );
+    } else {
+      setStatus(
+        `Filled ${countLabel} with ${resolvedTiles.length} random tiles`
+      );
+    }
   }
 
   function brushAt(
@@ -3238,22 +3366,37 @@ export function Editor() {
                   {palette.indices.map((idx) => {
                     const col = idx % palette.def.columns;
                     const row = Math.floor(idx / palette.def.columns);
-                    const selected =
+                    const primary =
                       selectedTile?.source === palette.def.source &&
                       selectedTile.localIndex === idx;
+                    const inFillSelection = fillTiles.some(
+                      (entry) =>
+                        entry.source === palette.def.source &&
+                        entry.localIndex === idx
+                    );
                     return (
                       <button
                         key={idx}
                         className={`editor-tile-swatch${
-                          selected ? " active" : ""
-                        }`}
+                          primary ? " active" : ""
+                        }${inFillSelection ? " in-fill-selection" : ""}`}
                         title={`${palette.def.source} #${idx}`}
-                        onClick={() => {
-                          setSelectedTile({
+                        onClick={(event) => {
+                          const tile: SelectedTile = {
+                            source: palette.def.source,
+                            localIndex: idx,
+                          };
+                          const additive =
+                            event.ctrlKey ||
+                            event.metaKey ||
+                            event.shiftKey;
+                          handleTilePaletteClick(tile, additive);
+                        }}
+                        onContextMenu={(event) => {
+                          handleTilePaletteContextMenu(event, {
                             source: palette.def.source,
                             localIndex: idx,
                           });
-                          if (tool !== "fill") setTool("paint");
                         }}
                       >
                         <span
@@ -3272,6 +3415,11 @@ export function Editor() {
                   })}
                 </div>
               )}
+              <p className="editor-hint editor-hint-small">
+                {fillTiles.length > 1
+                  ? `Random fill selection: ${fillTiles.length} tiles. Ctrl/Shift-click tiles to add or remove.`
+                  : "Ctrl/Shift-click tiles to add several to a random Fill selection."}
+              </p>
           </SidebarSection>
         );
       case "brush":
