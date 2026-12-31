@@ -82,6 +82,52 @@
   color: #8f98ab;
 }
 
+.editor-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.editor-sidebar .editor-section-toggle {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: #8f98ab !important;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  text-align: left;
+  cursor: pointer;
+}
+
+.editor-sidebar .editor-section-toggle:hover {
+  color: #c8d0de !important;
+}
+
+.editor-sidebar .editor-section-toggle:focus-visible {
+  outline: 2px solid #f0a04b;
+  outline-offset: 2px;
+}
+
+.editor-section-caret {
+  width: 10px;
+  font-size: 10px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.editor-section-content {
+  min-width: 0;
+}
+
 .editor-sidebar button,
 .editor-header button {
   background: #2c313c;

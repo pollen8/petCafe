@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import {
   DEFAULT_NEW_MAP_TILESETS,
   PLACEABLES,
@@ -114,6 +120,48 @@ const LAYER_LABELS: Record<LayerName, string> = {
   backgroundDecoration: "Background deco",
   foreground: "Foreground (in front of hero)",
 };
+
+type SidebarSectionProps = {
+  title: string;
+  collapsed: boolean;
+  onToggle: () => void;
+  action?: ReactNode;
+  className?: string;
+  children: ReactNode;
+};
+
+function SidebarSection({
+  title,
+  collapsed,
+  onToggle,
+  action,
+  className,
+  children,
+}: SidebarSectionProps) {
+  return (
+    <section
+      className={`editor-sidebar-section${className ? ` ${className}` : ""}`}
+    >
+      <div className="editor-section-head">
+        <button
+          type="button"
+          className="editor-section-toggle"
+          aria-expanded={!collapsed}
+          onClick={onToggle}
+        >
+          <span className="editor-section-caret" aria-hidden="true">
+            {collapsed ? "▸" : "▾"}
+          </span>
+          <span>{title}</span>
+        </button>
+        {action}
+      </div>
+      {!collapsed && (
+        <div className="editor-section-content">{children}</div>
+      )}
+    </section>
+  );
+}
 
 function tileSwatchStyle(
   def: TilesetDef,
@@ -302,6 +350,9 @@ export function Editor() {
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
   const [dialog, setDialog] = useState<EditorDialog | null>(null);
+  const [collapsedSections, setCollapsedSections] = useState<
+    Record<string, boolean>
+  >({});
 
   const allPlaceables = [...PLACEABLES, ...customObjects];
   const activeTheme =
@@ -1717,6 +1768,10 @@ export function Editor() {
     setShow((s) => ({ ...s, [layerName]: !s[layerName] }));
   }
 
+  function toggleSection(id: string) {
+    setCollapsedSections((prev) => ({ ...prev, [id]: !prev[id] }));
+  }
+
   function updateBrushes(next: BrushDef[]) {
     setBrushes(next);
     persistBrushDefs(next);
@@ -2511,8 +2566,11 @@ export function Editor() {
 
       <div className="editor-body">
         <aside className="editor-sidebar">
-          <section>
-            <h4>Tool</h4>
+          <SidebarSection
+            title="Tool"
+            collapsed={!!collapsedSections.tool}
+            onToggle={() => toggleSection("tool")}
+          >
             <div className="editor-tool-row">
               {(
                 [
@@ -2544,10 +2602,13 @@ export function Editor() {
             <p className="editor-hint">
               Tip: hold Space and drag any object on the map to move it.
             </p>
-          </section>
+          </SidebarSection>
 
-          <section>
-            <h4>Layers</h4>
+          <SidebarSection
+            title="Layers"
+            collapsed={!!collapsedSections.layers}
+            onToggle={() => toggleSection("layers")}
+          >
             {(Object.keys(LAYER_LABELS) as LayerName[]).map((name) => (
               <div key={name} className="editor-layer-row">
                 <label>
@@ -2600,11 +2661,14 @@ export function Editor() {
               Background draws behind the hero. Background deco also draws
               behind, after background. Foreground draws in front of the hero.
             </p>
-          </section>
+          </SidebarSection>
 
           {tool === "marquee" && (
-            <section>
-              <h4>Marquee</h4>
+            <SidebarSection
+              title="Marquee"
+              collapsed={!!collapsedSections.marquee}
+              onToggle={() => toggleSection("marquee")}
+            >
               <p className="editor-hint">
                 Drag on the map to select a rectangle on the active layer.
                 Drag inside the selection to move its tiles. Delete clears the
@@ -2629,12 +2693,15 @@ export function Editor() {
                   No selection yet.
                 </p>
               )}
-            </section>
+            </SidebarSection>
           )}
 
           {(tool === "paint" || tool === "fill") && (
-            <section>
-              <h4>Tiles</h4>
+            <SidebarSection
+              title="Tiles"
+              collapsed={!!collapsedSections.tiles}
+              onToggle={() => toggleSection("tiles")}
+            >
               <div className="editor-tileset-tabs">
                 {TILESETS.map((ts) => (
                   <button
@@ -2688,12 +2755,15 @@ export function Editor() {
                   })}
                 </div>
               )}
-            </section>
+            </SidebarSection>
           )}
 
           {tool === "brush" && (
-            <section>
-              <h4>Brush</h4>
+            <SidebarSection
+              title="Brush"
+              collapsed={!!collapsedSections.brush}
+              onToggle={() => toggleSection("brush")}
+            >
               <div className="editor-brush-list">
                 {brushes.map((brush) => (
                   <button
@@ -3098,20 +3168,23 @@ export function Editor() {
                   </button>
                 </div>
               </div>
-            </section>
+            </SidebarSection>
           )}
 
           {(tool === "object" || tool === "select") && (
-            <section>
-              <div className="editor-object-head">
-                <h4>Objects</h4>
+            <SidebarSection
+              title="Objects"
+              collapsed={!!collapsedSections.objects}
+              onToggle={() => toggleSection("objects")}
+              action={
                 <button
                   className="editor-new-object-btn"
                   onClick={openNewObjectDialog}
                 >
                   + New object
                 </button>
-              </div>
+              }
+            >
               <div className="editor-theme-picker">
                 <label className="editor-field">
                   Theme
@@ -3305,12 +3378,15 @@ export function Editor() {
                   )}
                 </div>
               )}
-            </section>
+            </SidebarSection>
           )}
 
           {selectedObject && (tool === "select" || tool === "object") && (
-            <section>
-              <h4>Selected object</h4>
+            <SidebarSection
+              title="Selected object"
+              collapsed={!!collapsedSections.selectedObject}
+              onToggle={() => toggleSection("selectedObject")}
+            >
               <label className="editor-field">
                 Name
                 <input
@@ -3411,8 +3487,12 @@ export function Editor() {
                 </>
               )}
               {selectedObject.type === "Exit" && (
-                <div className="editor-portal-config">
-                  <h4>Portal destination</h4>
+                <SidebarSection
+                  title="Portal destination"
+                  className="editor-portal-config"
+                  collapsed={!!collapsedSections.portalDestination}
+                  onToggle={() => toggleSection("portalDestination")}
+                >
                   <label className="editor-field">
                     Target map
                     <select
@@ -3496,12 +3576,12 @@ export function Editor() {
                         : "Stepping on this exit loads the target map and places the hero on the destination exit."}
                     </p>
                   )}
-                </div>
+                </SidebarSection>
               )}
               <button onClick={deleteSelectedObject}>
                 Delete selected object
               </button>
-            </section>
+            </SidebarSection>
           )}
 
         </aside>
