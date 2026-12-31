@@ -244,27 +244,110 @@
   cursor: default;
 }
 
-.ui-app-brand {
+.ui-app-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  z-index: 120;
+}
+
+.ui-app-switch .ui-app-brand {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 3px 12px 3px 7px;
   margin: -3px 0;
+  border: 0;
   border-right: 1px solid #343945;
   border-radius: 4px 0 0 4px;
+  background: transparent;
   color: inherit;
+  font: inherit;
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
+  line-height: 1.3;
 }
 
-.ui-app-brand:hover {
+.ui-app-switch .ui-app-brand:hover,
+.ui-app-switch .ui-app-brand[aria-expanded="true"] {
   background: #2b303a;
 }
 
-.ui-app-brand:focus-visible {
+.ui-app-switch .ui-app-brand:hover:not(:disabled) {
+  background: #2b303a;
+  border-color: #343945;
+}
+
+.ui-app-switch .ui-app-brand:focus-visible {
   outline: 2px solid #f0a04b;
   outline-offset: 2px;
+}
+
+.ui-app-menu {
+  position: absolute;
+  top: calc(100% + 7px);
+  left: 0;
+  min-width: 210px;
+  padding: 5px;
+  background: #1f2229;
+  border: 1px solid #3b4250;
+  border-radius: 6px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+  z-index: 200;
+}
+
+.ui-app-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 4px;
+  color: #e2e6ee;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.ui-app-menu-item:hover {
+  background: #2f3541;
+  color: #ffe3c2;
+}
+
+.ui-app-menu-item:focus-visible {
+  outline: 2px solid #f0a04b;
+  outline-offset: -2px;
+}
+
+.ui-app-menu-item.active {
+  background: #343b49;
+  color: #ffe3c2;
+}
+
+.ui-app-menu-check {
+  width: 11px;
+  flex: 0 0 11px;
+  color: #f0a04b;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.ui-app-menu-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ui-app-menu-text strong {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.ui-app-menu-text span {
+  color: #8b94a6;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
 
 .ui-app-logo {
@@ -292,7 +375,8 @@
   line-height: 1;
 }
 
-.ui-app-brand:hover .ui-app-swap {
+.ui-app-brand:hover .ui-app-swap,
+.ui-app-brand[aria-expanded="true"] .ui-app-swap {
   color: #f0a04b;
 }
 .ui-top-right-logo {
