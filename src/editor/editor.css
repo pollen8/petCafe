@@ -204,6 +204,11 @@
   height: 44px;
   min-height: 44px;
   padding: 2px !important;
+  cursor: grab;
+}
+
+.editor-placeable:active {
+  cursor: grabbing;
 }
 
 .editor-placeable-thumb-wrap {

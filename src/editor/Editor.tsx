@@ -932,15 +932,16 @@ export function Editor() {
     );
   }
 
-  function cellFromEvent(
-    e: React.PointerEvent<HTMLCanvasElement>,
+  function cellFromClient(
+    clientX: number,
+    clientY: number,
     clampToMap = false
   ) {
     const canvas = canvasRef.current;
     if (!canvas || !map) return null;
     const rect = canvas.getBoundingClientRect();
-    const px = (e.clientX - rect.left) / zoom;
-    const py = (e.clientY - rect.top) / zoom;
+    const px = (clientX - rect.left) / zoom;
+    const py = (clientY - rect.top) / zoom;
     let cx = Math.floor(px / TILE);
     let cy = Math.floor(py / TILE);
     if (clampToMap) {
@@ -950,6 +951,13 @@ export function Editor() {
       return null;
     }
     return { cx, cy, px, py };
+  }
+
+  function cellFromEvent(
+    e: React.PointerEvent<HTMLCanvasElement>,
+    clampToMap = false
+  ) {
+    return cellFromClient(e.clientX, e.clientY, clampToMap);
   }
 
   function refreshHistoryFlags() {
@@ -1321,9 +1329,13 @@ export function Editor() {
     });
   }
 
-  function placeObjectAt(cx: number, cy: number) {
+  function placeObjectAt(
+    cx: number,
+    cy: number,
+    placeableKey: string = selectedPlaceableKey
+  ) {
     if (!map) return;
-    const def = allPlaceables.find((p) => p.key === selectedPlaceableKey);
+    const def = allPlaceables.find((p) => p.key === placeableKey);
     if (!def) return;
     pushHistory();
     const obj = objectFromPlaceable(def, cx * TILE, cy * TILE);
@@ -1334,6 +1346,32 @@ export function Editor() {
         : prev
     );
     setSelectedObjectIndex(objects.length - 1);
+  }
+
+  function onCanvasDragOver(e: React.DragEvent<HTMLCanvasElement>) {
+    if (!map) return;
+    if (!e.dataTransfer.types.includes("application/x-pet-cafe-placeable")) {
+      return;
+    }
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+  }
+
+  function onCanvasDrop(e: React.DragEvent<HTMLCanvasElement>) {
+    if (!map) return;
+    const key =
+      e.dataTransfer.getData("application/x-pet-cafe-placeable") ||
+      e.dataTransfer.getData("text/plain") ||
+      selectedPlaceableKey;
+    const def = allPlaceables.find((placeable) => placeable.key === key);
+    if (!def) return;
+    const cell = cellFromClient(e.clientX, e.clientY, true);
+    if (!cell) return;
+    e.preventDefault();
+    setSelectedPlaceableKey(key);
+    setTool("object");
+    placeObjectAt(cell.cx, cell.cy, key);
+    setStatus(`Placed ${def.label} at (${cell.cx}, ${cell.cy})`);
   }
 
   function onPointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
@@ -3022,6 +3060,20 @@ export function Editor() {
                           }`}
                           title={p.label}
                           aria-label={p.label}
+                          draggable
+                          onDragStart={(e) => {
+                            e.dataTransfer.effectAllowed = "copy";
+                            e.dataTransfer.setData(
+                              "application/x-pet-cafe-placeable",
+                              p.key
+                            );
+                            e.dataTransfer.setData("text/plain", p.key);
+                            setSelectedPlaceableKey(p.key);
+                            setTool("object");
+                            setStatus(
+                              `Dragging ${p.label} — drop on the map to place it`
+                            );
+                          }}
                           onClick={() => {
                             setSelectedPlaceableKey(p.key);
                             setTool("object");
@@ -3372,6 +3424,8 @@ export function Editor() {
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
               onPointerCancel={onPointerCancel}
+              onDragOver={onCanvasDragOver}
+              onDrop={onCanvasDrop}
               onPointerLeave={() => {
                 setHoverCell(null);
                 finishMarqueeInteraction();
